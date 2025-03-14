@@ -1,0 +1,4 @@
+**/param_*.txt
+**/batch_routes_day_*.txt
+.idea
+__pycache__
