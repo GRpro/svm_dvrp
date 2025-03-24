@@ -12,8 +12,9 @@ port = 9999
 conn = PyCPN()
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-CLIENTS_FILE = os.path.join(SCRIPT_DIR, "param_batch_clients.txt")
-VEHICLES_FILE = os.path.join(SCRIPT_DIR, "param_batch_vehicles.txt")
+CLIENTS_FILE = os.path.join(SCRIPT_DIR, "simulate", "param", "param_batch_clients.txt")
+VEHICLES_FILE = os.path.join(SCRIPT_DIR, "simulate", "param", "param_batch_vehicles.txt")
+
 
 @dataclass
 class Route:
@@ -30,10 +31,6 @@ class Route:
 
 def routes_file_name(day: int) -> str:
     return f"batch_routes_day_{day}.txt"
-
-
-def abs_path(filename: str) -> str:
-	return os.path.join(SCRIPT_DIR, filename)
 
 
 def read_file(filename):
@@ -60,7 +57,7 @@ def write_output(result_file: str, batch_routes: List[Route]):
 
 def create_batch_routes_round_robin(day: int, current_time: int, start_time: int, end_time: int) -> str:
 	file_name = routes_file_name(day)
-	result_file = abs_path(routes_file_name(day))
+	result_file = os.path.join(SCRIPT_DIR, "model", routes_file_name(day))
 	routes = distribute_clients(read_file(VEHICLES_FILE), read_file(CLIENTS_FILE), start_time)
 	write_output(result_file, routes)
 	return file_name

@@ -724,39 +724,6 @@
                         colset VEHICLE_ID_MS = VEHICLE_ID ms;
                     </layout>
                 </color>
-                <color id='ID0151040062'>
-                    <id>
-                        ROUTE_MS
-                    </id>
-                    <timed>
-                    </timed>
-                    <alias>
-                        <id>
-                            ROUTE
-                        </id>
-                    </alias>
-                    <layout>
-                        colset ROUTE_MS = ROUTE timed ms;
-                    </layout>
-                </color>
-                <color id='ID1436931430'>
-                    <id>
-                        BATCH_ROUTE
-                    </id>
-                    <timed>
-                    </timed>
-                    <product>
-                        <id>
-                            VEHICLE_ID
-                        </id>
-                        <id>
-                            CLIENTS
-                        </id>
-                    </product>
-                    <layout>
-                        colset BATCH_ROUTE = product VEHICLE_ID * CLIENTS timed declare input_ms;
-                    </layout>
-                </color>
                 <var id='ID5982053064'>
                     <type>
                         <id>
@@ -1040,42 +1007,6 @@
                         str
                     </id>
                 </var>
-                <ml id='ID6517218405'>
-                    fun batch_create_routes (vehicles: VEHICLE_STATES, clients: CLIENTS) : VEHICLE_ROUTES =
-  let
-    (* Calculate the number of vehicles and clients *)
-    val vehicle_count = length vehicles
-    val client_count = length clients
-
-    (* Determine the base number of clients per vehicle and extra clients *)
-    val clients_per_vehicle = client_count div vehicle_count
-    val extra_clients = client_count mod vehicle_count
-
-    (* Helper function to assign clients to a single vehicle *)
-    fun assign_to_vehicle (clients: CLIENTS, num_clients: int) : (CLIENTS * CLIENTS) =
-      (List.take (clients, num_clients), List.drop (clients, num_clients))
-
-    (* Iteratively distribute clients to vehicles *)
-    fun distribute (vehicles: VEHICLE_STATES, clients: CLIENTS, index: int) : VEHICLE_ROUTES =
-      if List.null vehicles then
-        nil
-      else
-        let
-          (* Determine how many clients to assign to the current vehicle *)
-          val num_clients = if index &lt; extra_clients then clients_per_vehicle + 1 else clients_per_vehicle
-
-          (* Assign clients to the current vehicle *)
-          val (assigned_clients, remaining_clients) = assign_to_vehicle (clients, num_clients)
-
-          (* Recursively distribute the remaining clients to the remaining vehicles *)
-          val remaining_routes = distribute (tl vehicles, remaining_clients, index + 1)
-        in
-          (hd vehicles, assigned_clients) :: remaining_routes
-        end
-  in
-    distribute (vehicles, clients, 0)
-  end;
-                </ml>
                 <ml id='ID7579591602'>
                     fun dynamic_create_route (c: CLIENT, free_vehicles: VEHICLE_IDS, vrs: VEHICLE_ROUTES, rts: ROUTES) : DYN_ROUTE_CREATE =
   let
@@ -1401,17 +1332,6 @@
       end
   end;
                 </ml>
-                <ml id='ID0148227775'>
-                    fun call_service(param: STRING) =
-  let 
-    val _ = OS.Process.system (&quot;python fetch_service.py &quot; ^ param)  (* Calls script *)
-    val infile = TextIO.openIn &quot;output.txt&quot;  (* Opens response file *)
-    val response = TextIO.inputAll infile  (* Reads response *)
-    val _ = TextIO.closeIn infile  (* Closes file *)
-  in
-    response
-  end;
-                </ml>
                 <ml id='ID0158806310'>
                     fun update_route_map(route: ROUTE, routes: ROUTES): ROUTES =
   let
@@ -1563,13 +1483,14 @@ fun close_pycpn() = (
                 <ellipse w='178.000000' h='53.000000'/>
                 <token x='-1.000000' y='-6.000000'>
                     <text>
-                        1
+                        2
                     </text>
                 </token>
                 <marking x='-119.000000' y='-98.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`&quot;v3&quot;@336636132
+                        1`&quot;v1&quot;@2872932+++
+1`&quot;v3&quot;@2873029
                     </text>
                 </marking>
                 <type id='ID5465634807a'>
@@ -1608,7 +1529,7 @@ fun close_pycpn() = (
                 <marking x='-162.000000' y='2.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`&quot;c3&quot;@21602+++
+                        1`&quot;c4&quot;@21605+++
 1`&quot;c5&quot;@21609
                     </text>
                 </marking>
@@ -1642,15 +1563,13 @@ fun close_pycpn() = (
                 <ellipse w='117.000000' h='55.000000'/>
                 <token x='7.000000' y='-7.000000'>
                     <text>
-                        3
+                        1
                     </text>
                 </token>
                 <marking x='-29.000000' y='-24.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`&quot;c2&quot;@336636237+++
-1`&quot;c3&quot;@336636173+++
-1`&quot;c4&quot;@336636156
+                        1`&quot;c3&quot;@2872896
                     </text>
                 </marking>
                 <type id='ID5465700161a'>
@@ -1688,7 +1607,7 @@ fun close_pycpn() = (
                 <marking x='-432.000000' y='-122.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[&quot;v2&quot;,&quot;v3&quot;,&quot;v1&quot;]@336614400
+                        1`[&quot;v2&quot;,&quot;v1&quot;,&quot;v3&quot;]@2937600
                     </text>
                 </marking>
                 <type id='ID6515452632a'>
@@ -1727,7 +1646,7 @@ fun close_pycpn() = (
                 <marking x='-47.000000' y='77.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[&quot;c4&quot;,&quot;c5&quot;,&quot;c1&quot;,&quot;c2&quot;,&quot;c6&quot;,&quot;c3&quot;]@336614400
+                        1`[&quot;c4&quot;,&quot;c5&quot;,&quot;c3&quot;,&quot;c1&quot;,&quot;c6&quot;,&quot;c2&quot;]@2937600
                     </text>
                 </marking>
                 <type id='ID6517414667a'>
@@ -1760,13 +1679,14 @@ fun close_pycpn() = (
                 <ellipse w='168.000000' h='54.000000'/>
                 <token x='0.000000' y='-7.000000'>
                     <text>
-                        3
+                        2
                     </text>
                 </token>
                 <marking x='-12.000000' y='16.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`({id=&quot;v1&quot;,cap=50,dist_trvl=0,loc=&quot;depot&quot;},[&quot;c5&quot;,&quot;c6&quot;])@2959200+++
+1`({id=&quot;v3&quot;,cap=50,dist_trvl=0,loc=&quot;depot&quot;},[&quot;c3&quot;,&quot;c2&quot;])@2959200
                     </text>
                 </marking>
                 <type id='ID7584366169a'>
@@ -1804,7 +1724,7 @@ fun close_pycpn() = (
                 <marking x='-316.000000' y='-128.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[{id=&quot;c4&quot;,cap=0},{id=&quot;c5&quot;,cap=0},{id=&quot;c1&quot;,cap=0},{id=&quot;c2&quot;,cap=0},{id=&quot;c6&quot;,cap=0},{id=&quot;c3&quot;,cap=0},{id=&quot;c1&quot;,cap=0}]
+                        1`[{id=&quot;c4&quot;,cap=0},{id=&quot;c5&quot;,cap=0},{id=&quot;c3&quot;,cap=0},{id=&quot;c1&quot;,cap=0},{id=&quot;c6&quot;,cap=0},{id=&quot;c2&quot;,cap=0}]
                     </text>
                 </marking>
                 <type id='ID7718123031a'>
@@ -1959,7 +1879,7 @@ fun close_pycpn() = (
                 <marking x='-1553.000000' y='-231.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[{from=&quot;c6&quot;,to=&quot;c5&quot;,e_time=27,e_dist=498},{from=&quot;c3&quot;,to=&quot;c1&quot;,e_time=6,e_dist=1610},{from=&quot;unload&quot;,to=&quot;c1&quot;,e_time=90,e_dist=578},{from=&quot;c5&quot;,to=&quot;c3&quot;,e_time=46,e_dist=381},{from=&quot;c1&quot;,to=&quot;c5&quot;,e_time=10,e_dist=1092},{from=&quot;unload&quot;,to=&quot;c6&quot;,e_time=96,e_dist=383},{from=&quot;depot&quot;,to=&quot;unload&quot;,e_time=39,e_dist=279},{from=&quot;c2&quot;,to=&quot;c1&quot;,e_time=75,e_dist=1075},{from=&quot;c6&quot;,to=&quot;c2&quot;,e_time=5,e_dist=575},{from=&quot;c4&quot;,to=&quot;c1&quot;,e_time=14,e_dist=2297},{from=&quot;unload&quot;,to=&quot;c3&quot;,e_time=49,e_dist=1405},{from=&quot;c5&quot;,to=&quot;c6&quot;,e_time=64,e_dist=1723},{from=&quot;depot&quot;,to=&quot;c4&quot;,e_time=84,e_dist=312},{from=&quot;c6&quot;,to=&quot;c4&quot;,e_time=47,e_dist=1923},{from=&quot;depot&quot;,to=&quot;c3&quot;,e_time=43,e_dist=2172},{from=&quot;c3&quot;,to=&quot;c6&quot;,e_time=83,e_dist=3427},{from=&quot;c3&quot;,to=&quot;unload&quot;,e_time=26,e_dist=3213},{from=&quot;c1&quot;,to=&quot;c4&quot;,e_time=54,e_dist=2804},{from=&quot;c3&quot;,to=&quot;c2&quot;,e_time=34,e_dist=1296},{from=&quot;c3&quot;,to=&quot;c4&quot;,e_time=9,e_dist=2376},{from=&quot;c2&quot;,to=&quot;depot&quot;,e_time=50,e_dist=654},{from=&quot;c6&quot;,to=&quot;unload&quot;,e_time=80,e_dist=245},{from=&quot;c4&quot;,to=&quot;c5&quot;,e_time=94,e_dist=1548},{from=&quot;c2&quot;,to=&quot;c5&quot;,e_time=56,e_dist=2870},{from=&quot;c2&quot;,to=&quot;c6&quot;,e_time=89,e_dist=2494},{from=&quot;depot&quot;,to=&quot;c5&quot;,e_time=12,e_dist=763},{from=&quot;c5&quot;,to=&quot;c2&quot;,e_time=20,e_dist=3418},{from=&quot;c3&quot;,to=&quot;depot&quot;,e_time=53,e_dist=2570},{from=&quot;c4&quot;,to=&quot;c6&quot;,e_time=28,e_dist=2799},{from=&quot;unload&quot;,to=&quot;c5&quot;,e_time=4,e_dist=1296},{from=&quot;c4&quot;,to=&quot;c3&quot;,e_time=84,e_dist=829},{from=&quot;unload&quot;,to=&quot;c4&quot;,e_time=34,e_dist=559},{from=&quot;c4&quot;,to=&quot;unload&quot;,e_time=3,e_dist=2863},{from=&quot;unload&quot;,to=&quot;depot&quot;,e_time=100,e_dist=3390},{from=&quot;c4&quot;,to=&quot;depot&quot;,e_time=72,e_dist=3514},{from=&quot;c2&quot;,to=&quot;c3&quot;,e_time=83,e_dist=2200},{from=&quot;c5&quot;,to=&quot;unload&quot;,e_time=30,e_dist=3432},{from=&quot;c5&quot;,to=&quot;c1&quot;,e_time=80,e_dist=1154},{from=&quot;c1&quot;,to=&quot;c2&quot;,e_time=26,e_dist=848},{from=&quot;c1&quot;,to=&quot;c3&quot;,e_time=40,e_dist=3359},{from=&quot;c6&quot;,to=&quot;depot&quot;,e_time=85,e_dist=1768},{from=&quot;c1&quot;,to=&quot;depot&quot;,e_time=93,e_dist=2948},{from=&quot;depot&quot;,to=&quot;c2&quot;,e_time=33,e_dist=1971},{from=&quot;c5&quot;,to=&quot;depot&quot;,e_time=8,e_dist=736},{from=&quot;c1&quot;,to=&quot;c6&quot;,e_time=26,e_dist=1817},{from=&quot;depot&quot;,to=&quot;c6&quot;,e_time=85,e_dist=2936},{from=&quot;c4&quot;,to=&quot;c2&quot;,e_time=57,e_dist=2967},{from=&quot;c2&quot;,to=&quot;c4&quot;,e_time=81,e_dist=3071},{from=&quot;c6&quot;,to=&quot;c1&quot;,e_time=46,e_dist=2010},{from=&quot;c2&quot;,to=&quot;unload&quot;,e_time=96,e_dist=113},{from=&quot;c3&quot;,to=&quot;c5&quot;,e_time=2,e_dist=190},{from=&quot;unload&quot;,to=&quot;c2&quot;,e_time=21,e_dist=2264},{from=&quot;c5&quot;,to=&quot;c4&quot;,e_time=3,e_dist=3536},{from=&quot;c6&quot;,to=&quot;c3&quot;,e_time=50,e_dist=733},{from=&quot;depot&quot;,to=&quot;c1&quot;,e_time=74,e_dist=3375},{from=&quot;c1&quot;,to=&quot;unload&quot;,e_time=60,e_dist=3461}]
+                        1`[{from=&quot;depot&quot;,to=&quot;c5&quot;,e_time=12,e_dist=763},{from=&quot;unload&quot;,to=&quot;c1&quot;,e_time=90,e_dist=578},{from=&quot;c2&quot;,to=&quot;unload&quot;,e_time=96,e_dist=113},{from=&quot;c2&quot;,to=&quot;depot&quot;,e_time=50,e_dist=654},{from=&quot;c5&quot;,to=&quot;c3&quot;,e_time=46,e_dist=381},{from=&quot;c2&quot;,to=&quot;c1&quot;,e_time=75,e_dist=1075},{from=&quot;c2&quot;,to=&quot;c6&quot;,e_time=89,e_dist=2494},{from=&quot;c2&quot;,to=&quot;c5&quot;,e_time=56,e_dist=2870},{from=&quot;depot&quot;,to=&quot;c3&quot;,e_time=43,e_dist=2172},{from=&quot;c1&quot;,to=&quot;depot&quot;,e_time=93,e_dist=2948},{from=&quot;depot&quot;,to=&quot;c4&quot;,e_time=84,e_dist=312},{from=&quot;c6&quot;,to=&quot;c1&quot;,e_time=46,e_dist=2010},{from=&quot;c5&quot;,to=&quot;c2&quot;,e_time=20,e_dist=3418},{from=&quot;c6&quot;,to=&quot;c4&quot;,e_time=47,e_dist=1923},{from=&quot;unload&quot;,to=&quot;c2&quot;,e_time=21,e_dist=2264},{from=&quot;c4&quot;,to=&quot;c2&quot;,e_time=57,e_dist=2967},{from=&quot;c3&quot;,to=&quot;c1&quot;,e_time=6,e_dist=1610},{from=&quot;depot&quot;,to=&quot;c2&quot;,e_time=33,e_dist=1971},{from=&quot;c3&quot;,to=&quot;unload&quot;,e_time=26,e_dist=3213},{from=&quot;c3&quot;,to=&quot;depot&quot;,e_time=53,e_dist=2570},{from=&quot;c5&quot;,to=&quot;depot&quot;,e_time=8,e_dist=736},{from=&quot;c1&quot;,to=&quot;c6&quot;,e_time=26,e_dist=1817},{from=&quot;c2&quot;,to=&quot;c3&quot;,e_time=83,e_dist=2200},{from=&quot;c4&quot;,to=&quot;depot&quot;,e_time=72,e_dist=3514},{from=&quot;c5&quot;,to=&quot;c6&quot;,e_time=64,e_dist=1723},{from=&quot;c1&quot;,to=&quot;c2&quot;,e_time=26,e_dist=848},{from=&quot;c6&quot;,to=&quot;c3&quot;,e_time=50,e_dist=733},{from=&quot;c1&quot;,to=&quot;c5&quot;,e_time=10,e_dist=1092},{from=&quot;c5&quot;,to=&quot;c1&quot;,e_time=80,e_dist=1154},{from=&quot;c4&quot;,to=&quot;c5&quot;,e_time=94,e_dist=1548},{from=&quot;unload&quot;,to=&quot;c6&quot;,e_time=96,e_dist=383},{from=&quot;unload&quot;,to=&quot;depot&quot;,e_time=100,e_dist=3390},{from=&quot;c5&quot;,to=&quot;c4&quot;,e_time=3,e_dist=3536},{from=&quot;c1&quot;,to=&quot;unload&quot;,e_time=60,e_dist=3461},{from=&quot;c1&quot;,to=&quot;c3&quot;,e_time=40,e_dist=3359},{from=&quot;c6&quot;,to=&quot;unload&quot;,e_time=80,e_dist=245},{from=&quot;unload&quot;,to=&quot;c3&quot;,e_time=49,e_dist=1405},{from=&quot;c4&quot;,to=&quot;c1&quot;,e_time=14,e_dist=2297},{from=&quot;c4&quot;,to=&quot;unload&quot;,e_time=3,e_dist=2863},{from=&quot;c6&quot;,to=&quot;c5&quot;,e_time=27,e_dist=498},{from=&quot;unload&quot;,to=&quot;c4&quot;,e_time=34,e_dist=559},{from=&quot;depot&quot;,to=&quot;c1&quot;,e_time=74,e_dist=3375},{from=&quot;c3&quot;,to=&quot;c6&quot;,e_time=83,e_dist=3427},{from=&quot;c6&quot;,to=&quot;c2&quot;,e_time=5,e_dist=575},{from=&quot;c3&quot;,to=&quot;c5&quot;,e_time=2,e_dist=190},{from=&quot;depot&quot;,to=&quot;unload&quot;,e_time=39,e_dist=279},{from=&quot;c1&quot;,to=&quot;c4&quot;,e_time=54,e_dist=2804},{from=&quot;c4&quot;,to=&quot;c3&quot;,e_time=84,e_dist=829},{from=&quot;depot&quot;,to=&quot;c6&quot;,e_time=85,e_dist=2936},{from=&quot;unload&quot;,to=&quot;c5&quot;,e_time=4,e_dist=1296},{from=&quot;c3&quot;,to=&quot;c4&quot;,e_time=9,e_dist=2376},{from=&quot;c5&quot;,to=&quot;unload&quot;,e_time=30,e_dist=3432},{from=&quot;c2&quot;,to=&quot;c4&quot;,e_time=81,e_dist=3071},{from=&quot;c3&quot;,to=&quot;c2&quot;,e_time=34,e_dist=1296},{from=&quot;c6&quot;,to=&quot;depot&quot;,e_time=85,e_dist=1768},{from=&quot;c4&quot;,to=&quot;c6&quot;,e_time=28,e_dist=2799}]
                     </text>
                 </marking>
                 <type id='ID8880957026a'>
@@ -1998,8 +1918,8 @@ fun close_pycpn() = (
                 <marking x='10.000000' y='13.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`&quot;c2&quot;@336636000+++
-1`&quot;c3&quot;@336636000
+                        1`&quot;c1&quot;@2959200+++
+1`&quot;c4&quot;@2959200
                     </text>
                 </marking>
                 <type id='ID8929312687a'>
@@ -2031,14 +1951,13 @@ fun close_pycpn() = (
                 <ellipse w='157.000000' h='55.000000'/>
                 <token x='9.000000' y='-7.000000'>
                     <text>
-                        2
+                        1
                     </text>
                 </token>
                 <marking x='-114.000000' y='131.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`({id=&quot;v1&quot;,cap=50,dist_trvl=4558,loc=&quot;c3&quot;},[])@336636173+++
-1`({id=&quot;v2&quot;,cap=50,dist_trvl=6585,loc=&quot;c2&quot;},[])@336636237
+                        1`({id=&quot;v2&quot;,cap=50,dist_trvl=0,loc=&quot;depot&quot;},[&quot;c4&quot;,&quot;c1&quot;])@2959284
                     </text>
                 </marking>
                 <type id='ID9707431768a'>
@@ -2273,7 +2192,7 @@ fun close_pycpn() = (
                     <subpageinfo id='ID8620130045e' name='init_client_states'>
                         <fillattr colour='White' pattern='Solid' filled='false'/>
                         <lineattr colour='Black' thick='1' type='Solid'/>
-                        <posattr x='262.000000' y='233.000000'/>
+                        <posattr x='263.000000' y='233.000000'/>
                         <textattr tool='CPN Tools' version='4.0.1'/>
                         <text>
                             init_client_states
@@ -2370,7 +2289,7 @@ fun close_pycpn() = (
                     <subpageinfo id='ID9001986318e' name='execute_route'>
                         <fillattr colour='White' pattern='Solid' filled='false'/>
                         <lineattr colour='Black' thick='1' type='Solid'/>
-                        <posattr x='-507.000000' y='612.000000'/>
+                        <posattr x='-506.000000' y='612.000000'/>
                         <textattr tool='CPN Tools' version='4.0.1'/>
                         <text>
                             execute_route
@@ -3389,7 +3308,7 @@ else empty
                 </annot>
                 <text>
                 </text>
-                <bendpoint id='ID1948611454' serial='1'>
+                <bendpoint id='ID1967264281' serial='1'>
                     <posattr x='-955.000000' y='477'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
@@ -3517,14 +3436,16 @@ else empty
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </cond>
                 <time id='ID8620151851b'>
                     <posattr x='-201.000000' y='146.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </time>
                 <code id='ID8620151851c'>
                     <posattr x='-40.000000' y='-96.000000'/>
@@ -3628,17 +3549,10 @@ end;
                         8
                     </text>
                 </token>
-                <marking x='-252.000000' y='11.000000' hidden='false'>
+                <marking x='-251.000000' y='11.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`{id=&quot;c2&quot;,cap=8}@100+++
-1`{id=&quot;c3&quot;,cap=9}@2598+++
-1`{id=&quot;c3&quot;,cap=12}@21602+++
-1`{id=&quot;c3&quot;,cap=12}@2599+++
-1`{id=&quot;c3&quot;,cap=13}@2605+++
-1`{id=&quot;c3&quot;,cap=14}@21600+++
-1`{id=&quot;c4&quot;,cap=14}@21605+++
-1`{id=&quot;c5&quot;,cap=14}@21609
+                        empty
                     </text>
                 </marking>
                 <type id='ID8621705314a'>
@@ -3655,7 +3569,8 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </initmark>
                 <port id='ID8621705314e' type='Out'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -3723,13 +3638,14 @@ end;
                 <ellipse w='140.000000' h='45.000000'/>
                 <token x='-1.000000' y='-2.000000'>
                     <text>
-                        3
+                        2
                     </text>
                 </token>
                 <marking x='6.000000' y='-54.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`({id=&quot;v1&quot;,cap=50,dist_trvl=0,loc=&quot;depot&quot;},[&quot;c5&quot;,&quot;c6&quot;])@2959200+++
+1`({id=&quot;v3&quot;,cap=50,dist_trvl=0,loc=&quot;depot&quot;},[&quot;c3&quot;,&quot;c2&quot;])@2959200
                     </text>
                 </marking>
                 <type id='ID9010164700a'>
@@ -3776,7 +3692,7 @@ end;
                 <marking x='-232.000000' y='54.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`&quot;c3&quot;@21602+++
+                        1`&quot;c4&quot;@21605+++
 1`&quot;c5&quot;@21609
                     </text>
                 </marking>
@@ -3824,7 +3740,7 @@ end;
                 <marking x='-921.000000' y='-493.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[{from=&quot;c6&quot;,to=&quot;c5&quot;,e_time=27,e_dist=498},{from=&quot;c3&quot;,to=&quot;c1&quot;,e_time=6,e_dist=1610},{from=&quot;unload&quot;,to=&quot;c1&quot;,e_time=90,e_dist=578},{from=&quot;c5&quot;,to=&quot;c3&quot;,e_time=46,e_dist=381},{from=&quot;c1&quot;,to=&quot;c5&quot;,e_time=10,e_dist=1092},{from=&quot;unload&quot;,to=&quot;c6&quot;,e_time=96,e_dist=383},{from=&quot;depot&quot;,to=&quot;unload&quot;,e_time=39,e_dist=279},{from=&quot;c2&quot;,to=&quot;c1&quot;,e_time=75,e_dist=1075},{from=&quot;c6&quot;,to=&quot;c2&quot;,e_time=5,e_dist=575},{from=&quot;c4&quot;,to=&quot;c1&quot;,e_time=14,e_dist=2297},{from=&quot;unload&quot;,to=&quot;c3&quot;,e_time=49,e_dist=1405},{from=&quot;c5&quot;,to=&quot;c6&quot;,e_time=64,e_dist=1723},{from=&quot;depot&quot;,to=&quot;c4&quot;,e_time=84,e_dist=312},{from=&quot;c6&quot;,to=&quot;c4&quot;,e_time=47,e_dist=1923},{from=&quot;depot&quot;,to=&quot;c3&quot;,e_time=43,e_dist=2172},{from=&quot;c3&quot;,to=&quot;c6&quot;,e_time=83,e_dist=3427},{from=&quot;c3&quot;,to=&quot;unload&quot;,e_time=26,e_dist=3213},{from=&quot;c1&quot;,to=&quot;c4&quot;,e_time=54,e_dist=2804},{from=&quot;c3&quot;,to=&quot;c2&quot;,e_time=34,e_dist=1296},{from=&quot;c3&quot;,to=&quot;c4&quot;,e_time=9,e_dist=2376},{from=&quot;c2&quot;,to=&quot;depot&quot;,e_time=50,e_dist=654},{from=&quot;c6&quot;,to=&quot;unload&quot;,e_time=80,e_dist=245},{from=&quot;c4&quot;,to=&quot;c5&quot;,e_time=94,e_dist=1548},{from=&quot;c2&quot;,to=&quot;c5&quot;,e_time=56,e_dist=2870},{from=&quot;c2&quot;,to=&quot;c6&quot;,e_time=89,e_dist=2494},{from=&quot;depot&quot;,to=&quot;c5&quot;,e_time=12,e_dist=763},{from=&quot;c5&quot;,to=&quot;c2&quot;,e_time=20,e_dist=3418},{from=&quot;c3&quot;,to=&quot;depot&quot;,e_time=53,e_dist=2570},{from=&quot;c4&quot;,to=&quot;c6&quot;,e_time=28,e_dist=2799},{from=&quot;unload&quot;,to=&quot;c5&quot;,e_time=4,e_dist=1296},{from=&quot;c4&quot;,to=&quot;c3&quot;,e_time=84,e_dist=829},{from=&quot;unload&quot;,to=&quot;c4&quot;,e_time=34,e_dist=559},{from=&quot;c4&quot;,to=&quot;unload&quot;,e_time=3,e_dist=2863},{from=&quot;unload&quot;,to=&quot;depot&quot;,e_time=100,e_dist=3390},{from=&quot;c4&quot;,to=&quot;depot&quot;,e_time=72,e_dist=3514},{from=&quot;c2&quot;,to=&quot;c3&quot;,e_time=83,e_dist=2200},{from=&quot;c5&quot;,to=&quot;unload&quot;,e_time=30,e_dist=3432},{from=&quot;c5&quot;,to=&quot;c1&quot;,e_time=80,e_dist=1154},{from=&quot;c1&quot;,to=&quot;c2&quot;,e_time=26,e_dist=848},{from=&quot;c1&quot;,to=&quot;c3&quot;,e_time=40,e_dist=3359},{from=&quot;c6&quot;,to=&quot;depot&quot;,e_time=85,e_dist=1768},{from=&quot;c1&quot;,to=&quot;depot&quot;,e_time=93,e_dist=2948},{from=&quot;depot&quot;,to=&quot;c2&quot;,e_time=33,e_dist=1971},{from=&quot;c5&quot;,to=&quot;depot&quot;,e_time=8,e_dist=736},{from=&quot;c1&quot;,to=&quot;c6&quot;,e_time=26,e_dist=1817},{from=&quot;depot&quot;,to=&quot;c6&quot;,e_time=85,e_dist=2936},{from=&quot;c4&quot;,to=&quot;c2&quot;,e_time=57,e_dist=2967},{from=&quot;c2&quot;,to=&quot;c4&quot;,e_time=81,e_dist=3071},{from=&quot;c6&quot;,to=&quot;c1&quot;,e_time=46,e_dist=2010},{from=&quot;c2&quot;,to=&quot;unload&quot;,e_time=96,e_dist=113},{from=&quot;c3&quot;,to=&quot;c5&quot;,e_time=2,e_dist=190},{from=&quot;unload&quot;,to=&quot;c2&quot;,e_time=21,e_dist=2264},{from=&quot;c5&quot;,to=&quot;c4&quot;,e_time=3,e_dist=3536},{from=&quot;c6&quot;,to=&quot;c3&quot;,e_time=50,e_dist=733},{from=&quot;depot&quot;,to=&quot;c1&quot;,e_time=74,e_dist=3375},{from=&quot;c1&quot;,to=&quot;unload&quot;,e_time=60,e_dist=3461}]
+                        1`[{from=&quot;depot&quot;,to=&quot;c5&quot;,e_time=12,e_dist=763},{from=&quot;unload&quot;,to=&quot;c1&quot;,e_time=90,e_dist=578},{from=&quot;c2&quot;,to=&quot;unload&quot;,e_time=96,e_dist=113},{from=&quot;c2&quot;,to=&quot;depot&quot;,e_time=50,e_dist=654},{from=&quot;c5&quot;,to=&quot;c3&quot;,e_time=46,e_dist=381},{from=&quot;c2&quot;,to=&quot;c1&quot;,e_time=75,e_dist=1075},{from=&quot;c2&quot;,to=&quot;c6&quot;,e_time=89,e_dist=2494},{from=&quot;c2&quot;,to=&quot;c5&quot;,e_time=56,e_dist=2870},{from=&quot;depot&quot;,to=&quot;c3&quot;,e_time=43,e_dist=2172},{from=&quot;c1&quot;,to=&quot;depot&quot;,e_time=93,e_dist=2948},{from=&quot;depot&quot;,to=&quot;c4&quot;,e_time=84,e_dist=312},{from=&quot;c6&quot;,to=&quot;c1&quot;,e_time=46,e_dist=2010},{from=&quot;c5&quot;,to=&quot;c2&quot;,e_time=20,e_dist=3418},{from=&quot;c6&quot;,to=&quot;c4&quot;,e_time=47,e_dist=1923},{from=&quot;unload&quot;,to=&quot;c2&quot;,e_time=21,e_dist=2264},{from=&quot;c4&quot;,to=&quot;c2&quot;,e_time=57,e_dist=2967},{from=&quot;c3&quot;,to=&quot;c1&quot;,e_time=6,e_dist=1610},{from=&quot;depot&quot;,to=&quot;c2&quot;,e_time=33,e_dist=1971},{from=&quot;c3&quot;,to=&quot;unload&quot;,e_time=26,e_dist=3213},{from=&quot;c3&quot;,to=&quot;depot&quot;,e_time=53,e_dist=2570},{from=&quot;c5&quot;,to=&quot;depot&quot;,e_time=8,e_dist=736},{from=&quot;c1&quot;,to=&quot;c6&quot;,e_time=26,e_dist=1817},{from=&quot;c2&quot;,to=&quot;c3&quot;,e_time=83,e_dist=2200},{from=&quot;c4&quot;,to=&quot;depot&quot;,e_time=72,e_dist=3514},{from=&quot;c5&quot;,to=&quot;c6&quot;,e_time=64,e_dist=1723},{from=&quot;c1&quot;,to=&quot;c2&quot;,e_time=26,e_dist=848},{from=&quot;c6&quot;,to=&quot;c3&quot;,e_time=50,e_dist=733},{from=&quot;c1&quot;,to=&quot;c5&quot;,e_time=10,e_dist=1092},{from=&quot;c5&quot;,to=&quot;c1&quot;,e_time=80,e_dist=1154},{from=&quot;c4&quot;,to=&quot;c5&quot;,e_time=94,e_dist=1548},{from=&quot;unload&quot;,to=&quot;c6&quot;,e_time=96,e_dist=383},{from=&quot;unload&quot;,to=&quot;depot&quot;,e_time=100,e_dist=3390},{from=&quot;c5&quot;,to=&quot;c4&quot;,e_time=3,e_dist=3536},{from=&quot;c1&quot;,to=&quot;unload&quot;,e_time=60,e_dist=3461},{from=&quot;c1&quot;,to=&quot;c3&quot;,e_time=40,e_dist=3359},{from=&quot;c6&quot;,to=&quot;unload&quot;,e_time=80,e_dist=245},{from=&quot;unload&quot;,to=&quot;c3&quot;,e_time=49,e_dist=1405},{from=&quot;c4&quot;,to=&quot;c1&quot;,e_time=14,e_dist=2297},{from=&quot;c4&quot;,to=&quot;unload&quot;,e_time=3,e_dist=2863},{from=&quot;c6&quot;,to=&quot;c5&quot;,e_time=27,e_dist=498},{from=&quot;unload&quot;,to=&quot;c4&quot;,e_time=34,e_dist=559},{from=&quot;depot&quot;,to=&quot;c1&quot;,e_time=74,e_dist=3375},{from=&quot;c3&quot;,to=&quot;c6&quot;,e_time=83,e_dist=3427},{from=&quot;c6&quot;,to=&quot;c2&quot;,e_time=5,e_dist=575},{from=&quot;c3&quot;,to=&quot;c5&quot;,e_time=2,e_dist=190},{from=&quot;depot&quot;,to=&quot;unload&quot;,e_time=39,e_dist=279},{from=&quot;c1&quot;,to=&quot;c4&quot;,e_time=54,e_dist=2804},{from=&quot;c4&quot;,to=&quot;c3&quot;,e_time=84,e_dist=829},{from=&quot;depot&quot;,to=&quot;c6&quot;,e_time=85,e_dist=2936},{from=&quot;unload&quot;,to=&quot;c5&quot;,e_time=4,e_dist=1296},{from=&quot;c3&quot;,to=&quot;c4&quot;,e_time=9,e_dist=2376},{from=&quot;c5&quot;,to=&quot;unload&quot;,e_time=30,e_dist=3432},{from=&quot;c2&quot;,to=&quot;c4&quot;,e_time=81,e_dist=3071},{from=&quot;c3&quot;,to=&quot;c2&quot;,e_time=34,e_dist=1296},{from=&quot;c6&quot;,to=&quot;depot&quot;,e_time=85,e_dist=1768},{from=&quot;c4&quot;,to=&quot;c6&quot;,e_time=28,e_dist=2799}]
                     </text>
                 </marking>
                 <type id='ID9010528729a'>
@@ -3863,15 +3779,16 @@ end;
                     FreeVehicle
                 </text>
                 <ellipse w='141.000000' h='44.000000'/>
-                <token x='11.000000' y='-2.000000'>
+                <token x='12.000000' y='-2.000000'>
                     <text>
-                        1
+                        2
                     </text>
                 </token>
-                <marking x='-803.000000' y='-95.000000' hidden='false'>
+                <marking x='-14.000000' y='48.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`&quot;v3&quot;@336636132
+                        1`&quot;v1&quot;@2872932+++
+1`&quot;v3&quot;@2873029
                     </text>
                 </marking>
                 <type id='ID9010648553a'>
@@ -3912,14 +3829,13 @@ end;
                 <ellipse w='152.000000' h='43.000000'/>
                 <token x='-17.000000' y='-19.000000'>
                     <text>
-                        2
+                        1
                     </text>
                 </token>
                 <marking x='-345.000000' y='-56.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`({id=&quot;v1&quot;,cap=50,dist_trvl=4558,loc=&quot;c3&quot;},[])@336636173+++
-1`({id=&quot;v2&quot;,cap=50,dist_trvl=6585,loc=&quot;c2&quot;},[])@336636237
+                        1`({id=&quot;v2&quot;,cap=50,dist_trvl=0,loc=&quot;depot&quot;},[&quot;c4&quot;,&quot;c1&quot;])@2959284
                     </text>
                 </marking>
                 <type id='ID9038416276a'>
@@ -3966,9 +3882,9 @@ end;
                 <marking x='-195.000000' y='62.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`{id=&quot;v1&quot;,cap=38,dist_trvl=7771,loc=&quot;unload&quot;}@21799+++
-1`{id=&quot;v2&quot;,cap=42,dist_trvl=6698,loc=&quot;unload&quot;}@21933+++
-1`{id=&quot;v3&quot;,cap=22,dist_trvl=7793,loc=&quot;unload&quot;}@21794
+                        1`{id=&quot;v1&quot;,cap=24,dist_trvl=3694,loc=&quot;unload&quot;}@21818+++
+1`{id=&quot;v2&quot;,cap=27,dist_trvl=9779,loc=&quot;unload&quot;}@21870+++
+1`{id=&quot;v3&quot;,cap=42,dist_trvl=4883,loc=&quot;unload&quot;}@21875
                     </text>
                 </marking>
                 <type id='ID9051114987a'>
@@ -4000,15 +3916,13 @@ end;
                 <ellipse w='146.000000' h='50.000000'/>
                 <token x='0.000000' y='-5.000000'>
                     <text>
-                        3
+                        1
                     </text>
                 </token>
                 <marking x='-27.000000' y='39.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`&quot;c2&quot;@336636237+++
-1`&quot;c3&quot;@336636173+++
-1`&quot;c4&quot;@336636156
+                        1`&quot;c3&quot;@2872896
                     </text>
                 </marking>
                 <type id='ID9051363807a'>
@@ -4055,7 +3969,7 @@ end;
                 <marking x='-346.000000' y='52.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[{id=&quot;c4&quot;,cap=0},{id=&quot;c5&quot;,cap=0},{id=&quot;c1&quot;,cap=0},{id=&quot;c2&quot;,cap=0},{id=&quot;c6&quot;,cap=0},{id=&quot;c3&quot;,cap=0},{id=&quot;c1&quot;,cap=0}]
+                        1`[{id=&quot;c4&quot;,cap=0},{id=&quot;c5&quot;,cap=0},{id=&quot;c3&quot;,cap=0},{id=&quot;c1&quot;,cap=0},{id=&quot;c6&quot;,cap=0},{id=&quot;c2&quot;,cap=0}]
                     </text>
                 </marking>
                 <type id='ID9088316944a'>
@@ -4102,8 +4016,8 @@ end;
                 <marking x='-13.000000' y='29.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`&quot;c2&quot;@336636000+++
-1`&quot;c3&quot;@336636000
+                        1`&quot;c1&quot;@2959200+++
+1`&quot;c4&quot;@2959200
                     </text>
                 </marking>
                 <type id='ID9545783924a'>
@@ -4851,13 +4765,14 @@ end
                 <ellipse w='127.000000' h='37.000000'/>
                 <token x='9.000000' y='2.000000'>
                     <text>
-                        1
+                        2
                     </text>
                 </token>
                 <marking x='-205.000000' y='-93.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`&quot;v3&quot;@336636132
+                        1`&quot;v1&quot;@2872932+++
+1`&quot;v3&quot;@2873029
                     </text>
                 </marking>
                 <type id='ID9705020531a'>
@@ -4937,14 +4852,13 @@ end
                 <ellipse w='156.000000' h='55.000000'/>
                 <token x='0.000000' y='-7.000000'>
                     <text>
-                        2
+                        1
                     </text>
                 </token>
                 <marking x='-25.000000' y='15.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`({id=&quot;v1&quot;,cap=50,dist_trvl=4558,loc=&quot;c3&quot;},[])@336636173+++
-1`({id=&quot;v2&quot;,cap=50,dist_trvl=6585,loc=&quot;c2&quot;},[])@336636237
+                        1`({id=&quot;v2&quot;,cap=50,dist_trvl=0,loc=&quot;depot&quot;},[&quot;c4&quot;,&quot;c1&quot;])@2959284
                     </text>
                 </marking>
                 <type id='ID9706329045a'>
@@ -5030,7 +4944,7 @@ end
                 <marking x='-92.000000' y='-23.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`&quot;c3&quot;@21602+++
+                        1`&quot;c4&quot;@21605+++
 1`&quot;c5&quot;@21609
                     </text>
                 </marking>
@@ -5116,7 +5030,7 @@ end
                 <marking x='-11.000000' y='0.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[{from=&quot;c6&quot;,to=&quot;c5&quot;,e_time=27,e_dist=498},{from=&quot;c3&quot;,to=&quot;c1&quot;,e_time=6,e_dist=1610},{from=&quot;unload&quot;,to=&quot;c1&quot;,e_time=90,e_dist=578},{from=&quot;c5&quot;,to=&quot;c3&quot;,e_time=46,e_dist=381},{from=&quot;c1&quot;,to=&quot;c5&quot;,e_time=10,e_dist=1092},{from=&quot;unload&quot;,to=&quot;c6&quot;,e_time=96,e_dist=383},{from=&quot;depot&quot;,to=&quot;unload&quot;,e_time=39,e_dist=279},{from=&quot;c2&quot;,to=&quot;c1&quot;,e_time=75,e_dist=1075},{from=&quot;c6&quot;,to=&quot;c2&quot;,e_time=5,e_dist=575},{from=&quot;c4&quot;,to=&quot;c1&quot;,e_time=14,e_dist=2297},{from=&quot;unload&quot;,to=&quot;c3&quot;,e_time=49,e_dist=1405},{from=&quot;c5&quot;,to=&quot;c6&quot;,e_time=64,e_dist=1723},{from=&quot;depot&quot;,to=&quot;c4&quot;,e_time=84,e_dist=312},{from=&quot;c6&quot;,to=&quot;c4&quot;,e_time=47,e_dist=1923},{from=&quot;depot&quot;,to=&quot;c3&quot;,e_time=43,e_dist=2172},{from=&quot;c3&quot;,to=&quot;c6&quot;,e_time=83,e_dist=3427},{from=&quot;c3&quot;,to=&quot;unload&quot;,e_time=26,e_dist=3213},{from=&quot;c1&quot;,to=&quot;c4&quot;,e_time=54,e_dist=2804},{from=&quot;c3&quot;,to=&quot;c2&quot;,e_time=34,e_dist=1296},{from=&quot;c3&quot;,to=&quot;c4&quot;,e_time=9,e_dist=2376},{from=&quot;c2&quot;,to=&quot;depot&quot;,e_time=50,e_dist=654},{from=&quot;c6&quot;,to=&quot;unload&quot;,e_time=80,e_dist=245},{from=&quot;c4&quot;,to=&quot;c5&quot;,e_time=94,e_dist=1548},{from=&quot;c2&quot;,to=&quot;c5&quot;,e_time=56,e_dist=2870},{from=&quot;c2&quot;,to=&quot;c6&quot;,e_time=89,e_dist=2494},{from=&quot;depot&quot;,to=&quot;c5&quot;,e_time=12,e_dist=763},{from=&quot;c5&quot;,to=&quot;c2&quot;,e_time=20,e_dist=3418},{from=&quot;c3&quot;,to=&quot;depot&quot;,e_time=53,e_dist=2570},{from=&quot;c4&quot;,to=&quot;c6&quot;,e_time=28,e_dist=2799},{from=&quot;unload&quot;,to=&quot;c5&quot;,e_time=4,e_dist=1296},{from=&quot;c4&quot;,to=&quot;c3&quot;,e_time=84,e_dist=829},{from=&quot;unload&quot;,to=&quot;c4&quot;,e_time=34,e_dist=559},{from=&quot;c4&quot;,to=&quot;unload&quot;,e_time=3,e_dist=2863},{from=&quot;unload&quot;,to=&quot;depot&quot;,e_time=100,e_dist=3390},{from=&quot;c4&quot;,to=&quot;depot&quot;,e_time=72,e_dist=3514},{from=&quot;c2&quot;,to=&quot;c3&quot;,e_time=83,e_dist=2200},{from=&quot;c5&quot;,to=&quot;unload&quot;,e_time=30,e_dist=3432},{from=&quot;c5&quot;,to=&quot;c1&quot;,e_time=80,e_dist=1154},{from=&quot;c1&quot;,to=&quot;c2&quot;,e_time=26,e_dist=848},{from=&quot;c1&quot;,to=&quot;c3&quot;,e_time=40,e_dist=3359},{from=&quot;c6&quot;,to=&quot;depot&quot;,e_time=85,e_dist=1768},{from=&quot;c1&quot;,to=&quot;depot&quot;,e_time=93,e_dist=2948},{from=&quot;depot&quot;,to=&quot;c2&quot;,e_time=33,e_dist=1971},{from=&quot;c5&quot;,to=&quot;depot&quot;,e_time=8,e_dist=736},{from=&quot;c1&quot;,to=&quot;c6&quot;,e_time=26,e_dist=1817},{from=&quot;depot&quot;,to=&quot;c6&quot;,e_time=85,e_dist=2936},{from=&quot;c4&quot;,to=&quot;c2&quot;,e_time=57,e_dist=2967},{from=&quot;c2&quot;,to=&quot;c4&quot;,e_time=81,e_dist=3071},{from=&quot;c6&quot;,to=&quot;c1&quot;,e_time=46,e_dist=2010},{from=&quot;c2&quot;,to=&quot;unload&quot;,e_time=96,e_dist=113},{from=&quot;c3&quot;,to=&quot;c5&quot;,e_time=2,e_dist=190},{from=&quot;unload&quot;,to=&quot;c2&quot;,e_time=21,e_dist=2264},{from=&quot;c5&quot;,to=&quot;c4&quot;,e_time=3,e_dist=3536},{from=&quot;c6&quot;,to=&quot;c3&quot;,e_time=50,e_dist=733},{from=&quot;depot&quot;,to=&quot;c1&quot;,e_time=74,e_dist=3375},{from=&quot;c1&quot;,to=&quot;unload&quot;,e_time=60,e_dist=3461}]
+                        1`[{from=&quot;depot&quot;,to=&quot;c5&quot;,e_time=12,e_dist=763},{from=&quot;unload&quot;,to=&quot;c1&quot;,e_time=90,e_dist=578},{from=&quot;c2&quot;,to=&quot;unload&quot;,e_time=96,e_dist=113},{from=&quot;c2&quot;,to=&quot;depot&quot;,e_time=50,e_dist=654},{from=&quot;c5&quot;,to=&quot;c3&quot;,e_time=46,e_dist=381},{from=&quot;c2&quot;,to=&quot;c1&quot;,e_time=75,e_dist=1075},{from=&quot;c2&quot;,to=&quot;c6&quot;,e_time=89,e_dist=2494},{from=&quot;c2&quot;,to=&quot;c5&quot;,e_time=56,e_dist=2870},{from=&quot;depot&quot;,to=&quot;c3&quot;,e_time=43,e_dist=2172},{from=&quot;c1&quot;,to=&quot;depot&quot;,e_time=93,e_dist=2948},{from=&quot;depot&quot;,to=&quot;c4&quot;,e_time=84,e_dist=312},{from=&quot;c6&quot;,to=&quot;c1&quot;,e_time=46,e_dist=2010},{from=&quot;c5&quot;,to=&quot;c2&quot;,e_time=20,e_dist=3418},{from=&quot;c6&quot;,to=&quot;c4&quot;,e_time=47,e_dist=1923},{from=&quot;unload&quot;,to=&quot;c2&quot;,e_time=21,e_dist=2264},{from=&quot;c4&quot;,to=&quot;c2&quot;,e_time=57,e_dist=2967},{from=&quot;c3&quot;,to=&quot;c1&quot;,e_time=6,e_dist=1610},{from=&quot;depot&quot;,to=&quot;c2&quot;,e_time=33,e_dist=1971},{from=&quot;c3&quot;,to=&quot;unload&quot;,e_time=26,e_dist=3213},{from=&quot;c3&quot;,to=&quot;depot&quot;,e_time=53,e_dist=2570},{from=&quot;c5&quot;,to=&quot;depot&quot;,e_time=8,e_dist=736},{from=&quot;c1&quot;,to=&quot;c6&quot;,e_time=26,e_dist=1817},{from=&quot;c2&quot;,to=&quot;c3&quot;,e_time=83,e_dist=2200},{from=&quot;c4&quot;,to=&quot;depot&quot;,e_time=72,e_dist=3514},{from=&quot;c5&quot;,to=&quot;c6&quot;,e_time=64,e_dist=1723},{from=&quot;c1&quot;,to=&quot;c2&quot;,e_time=26,e_dist=848},{from=&quot;c6&quot;,to=&quot;c3&quot;,e_time=50,e_dist=733},{from=&quot;c1&quot;,to=&quot;c5&quot;,e_time=10,e_dist=1092},{from=&quot;c5&quot;,to=&quot;c1&quot;,e_time=80,e_dist=1154},{from=&quot;c4&quot;,to=&quot;c5&quot;,e_time=94,e_dist=1548},{from=&quot;unload&quot;,to=&quot;c6&quot;,e_time=96,e_dist=383},{from=&quot;unload&quot;,to=&quot;depot&quot;,e_time=100,e_dist=3390},{from=&quot;c5&quot;,to=&quot;c4&quot;,e_time=3,e_dist=3536},{from=&quot;c1&quot;,to=&quot;unload&quot;,e_time=60,e_dist=3461},{from=&quot;c1&quot;,to=&quot;c3&quot;,e_time=40,e_dist=3359},{from=&quot;c6&quot;,to=&quot;unload&quot;,e_time=80,e_dist=245},{from=&quot;unload&quot;,to=&quot;c3&quot;,e_time=49,e_dist=1405},{from=&quot;c4&quot;,to=&quot;c1&quot;,e_time=14,e_dist=2297},{from=&quot;c4&quot;,to=&quot;unload&quot;,e_time=3,e_dist=2863},{from=&quot;c6&quot;,to=&quot;c5&quot;,e_time=27,e_dist=498},{from=&quot;unload&quot;,to=&quot;c4&quot;,e_time=34,e_dist=559},{from=&quot;depot&quot;,to=&quot;c1&quot;,e_time=74,e_dist=3375},{from=&quot;c3&quot;,to=&quot;c6&quot;,e_time=83,e_dist=3427},{from=&quot;c6&quot;,to=&quot;c2&quot;,e_time=5,e_dist=575},{from=&quot;c3&quot;,to=&quot;c5&quot;,e_time=2,e_dist=190},{from=&quot;depot&quot;,to=&quot;unload&quot;,e_time=39,e_dist=279},{from=&quot;c1&quot;,to=&quot;c4&quot;,e_time=54,e_dist=2804},{from=&quot;c4&quot;,to=&quot;c3&quot;,e_time=84,e_dist=829},{from=&quot;depot&quot;,to=&quot;c6&quot;,e_time=85,e_dist=2936},{from=&quot;unload&quot;,to=&quot;c5&quot;,e_time=4,e_dist=1296},{from=&quot;c3&quot;,to=&quot;c4&quot;,e_time=9,e_dist=2376},{from=&quot;c5&quot;,to=&quot;unload&quot;,e_time=30,e_dist=3432},{from=&quot;c2&quot;,to=&quot;c4&quot;,e_time=81,e_dist=3071},{from=&quot;c3&quot;,to=&quot;c2&quot;,e_time=34,e_dist=1296},{from=&quot;c6&quot;,to=&quot;depot&quot;,e_time=85,e_dist=1768},{from=&quot;c4&quot;,to=&quot;c6&quot;,e_time=28,e_dist=2799}]
                     </text>
                 </marking>
                 <type id='ID9908887787a'>
@@ -5163,7 +5077,7 @@ end
                 <marking x='-55.000000' y='30.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`1
+                        empty
                     </text>
                 </marking>
                 <type id='ID0037499240a'>
@@ -5201,7 +5115,7 @@ end
                 <marking x='-98.000000' y='-36.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`7793@336700800
+                        1`68@2959200
                     </text>
                 </marking>
                 <type id='ID0037556999a'>
@@ -5644,7 +5558,7 @@ else empty
                 </annot>
                 <text>
                 </text>
-                <bendpoint id='ID1948611836' serial='1'>
+                <bendpoint id='ID1967264516' serial='1'>
                     <posattr x='-661.000000' y='216'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
@@ -5670,7 +5584,7 @@ else empty
                 </annot>
                 <text>
                 </text>
-                <bendpoint id='ID1948611837' serial='1'>
+                <bendpoint id='ID1967264517' serial='1'>
                     <posattr x='-661.000000' y='-204'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
@@ -5901,14 +5815,16 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </cond>
                 <time id='ID0520964292b'>
                     <posattr x='-174.000000' y='0.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </time>
                 <code id='ID0520964292c'>
                     <posattr x='-40.000000' y='-232.000000'/>
@@ -6032,7 +5948,8 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </initmark>
                 <port id='ID0521024349e' type='Out'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -6340,7 +6257,7 @@ end;
                 <marking x='-1.000000' y='11.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`3898@336700800
+                        1`36@3024000
                     </text>
                 </marking>
                 <type id='ID1869188355a'>
@@ -6379,7 +6296,7 @@ end;
                 <marking x='-218.000000' y='52.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[&quot;c4&quot;,&quot;c5&quot;,&quot;c1&quot;,&quot;c2&quot;,&quot;c6&quot;,&quot;c3&quot;]@336614400
+                        1`[&quot;c4&quot;,&quot;c5&quot;,&quot;c3&quot;,&quot;c1&quot;,&quot;c6&quot;,&quot;c2&quot;]@2937600
                     </text>
                 </marking>
                 <type id='ID1869888710a'>
@@ -6426,7 +6343,7 @@ end;
                 <marking x='-242.000000' y='-28.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[&quot;v2&quot;,&quot;v3&quot;,&quot;v1&quot;]@336614400
+                        1`[&quot;v2&quot;,&quot;v1&quot;,&quot;v3&quot;]@2937600
                     </text>
                 </marking>
                 <type id='ID1869916105a'>
@@ -6657,13 +6574,14 @@ end;
                 <ellipse w='117.000000' h='48.000000'/>
                 <token x='2.000000' y='-4.000000'>
                     <text>
-                        3
+                        2
                     </text>
                 </token>
                 <marking x='-527.000000' y='-33.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`({id=&quot;v1&quot;,cap=50,dist_trvl=0,loc=&quot;depot&quot;},[&quot;c5&quot;,&quot;c6&quot;])@2959200+++
+1`({id=&quot;v3&quot;,cap=50,dist_trvl=0,loc=&quot;depot&quot;},[&quot;c3&quot;,&quot;c2&quot;])@2959200
                     </text>
                 </marking>
                 <type id='ID1875869072a'>
@@ -7891,15 +7809,7 @@ closeConnection(&quot;ConBatch&quot;);
             </option>
         </options>
         <binders/>
-        <monitorblock name='Monitors'>
-            <monitor id='ID9916096211' name='Transition enabled monitor (RemoveToken)' type='8' typedescription='Transition enabled' disabled='false'>
-                <node idref='ID9704409691' pageinstanceidref='ID9703727503ia'/>
-                <option name='Timed' value='false'>
-                </option>
-                <option name='Logging' value='true'>
-                </option>
-            </monitor>
-        </monitorblock>
+        <monitorblock name='Monitors'/>
         <IndexNode expanded='true'>
             <IndexNode expanded='false'>
             </IndexNode>
