@@ -6,15 +6,16 @@ from pyEncodeDecode import stringEncode, stringDecode
 import json
 import os
 
-# Tested with Python v 3.7.2 and CPN Tools v 4.0.1
-
 port = 9999
 conn = PyCPN()
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-CLIENTS_FILE = os.path.join(SCRIPT_DIR, "simulate", "param", "param_batch_clients.txt")
-VEHICLES_FILE = os.path.join(SCRIPT_DIR, "simulate", "param", "param_batch_vehicles.txt")
 
+def clients_param_file(day: int) -> str:
+	return os.path.join(SCRIPT_DIR, "simulate", "model", f"param_batch_clients_{day}.txt")
+
+def vehicles_param_file(day: int) -> str:
+	return os.path.join(SCRIPT_DIR, "simulate", "model", f"param_batch_vehicles_{day}.txt")
 
 @dataclass
 class Route:
@@ -27,6 +28,7 @@ class Route:
 
 	def as_cpn_ms(self):
 		return f'1`({{id="{self.vehicle_id}",cap={self.cap},dist_trvl={self.dist_trvl},loc="{self.loc}"}},{json.dumps(self.points, separators=(",", ":"))})@{self.start_time}'
+
 
 
 def routes_file_name(day: int) -> str:
@@ -57,8 +59,8 @@ def write_output(result_file: str, batch_routes: List[Route]):
 
 def create_batch_routes_round_robin(day: int, current_time: int, start_time: int, end_time: int) -> str:
 	file_name = routes_file_name(day)
-	result_file = os.path.join(SCRIPT_DIR, "model", routes_file_name(day))
-	routes = distribute_clients(read_file(VEHICLES_FILE), read_file(CLIENTS_FILE), start_time)
+	result_file = os.path.join(SCRIPT_DIR, "simulate", "model", routes_file_name(day))
+	routes = distribute_clients(read_file(vehicles_param_file(day)), read_file(clients_param_file(day)), start_time)
 	write_output(result_file, routes)
 	return file_name
 

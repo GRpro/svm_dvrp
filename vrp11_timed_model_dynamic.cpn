@@ -21,10 +21,26 @@
                     val input_path_vehicles = base_path ^ &quot;vehicles.txt&quot;;
                 </ml>
                 <ml id='ID2855052895'>
-                    val input_path_map = base_path ^ &quot;route_states&quot;;
+                    val input_path_map = base_path ^ &quot;route_states.txt&quot;;
                 </ml>
                 <ml id='ID2855054995'>
                     val input_path_client_states = base_path ^ &quot;client_states.txt&quot;;
+                </ml>
+                <ml id='ID2898697310'>
+                    fun output_path_stats_model_routes_completed(day: int) = 
+  base_model_path ^ &quot;stats_model_routes_completed_day_&quot; ^ Int.toString(day) ^ &quot;.csv&quot;
+                </ml>
+                <ml id='ID2917618641'>
+                    fun output_path_stats_drive_vehicle_routes(day: int) = 
+  base_model_path ^ &quot;stats_drive_vehicle_routes_day_&quot; ^ Int.toString(day) ^ &quot;.csv&quot;
+                </ml>
+                <ml id='ID2939697247'>
+                    fun output_path_batch_model_param_clients(day: int) = 
+  base_model_path ^ &quot;param_batch_clients_&quot; ^ Int.toString(day) ^ &quot;.txt&quot;
+                </ml>
+                <ml id='ID2939882126'>
+                    fun output_path_batch_model_param_vehicles(day: int) = 
+  base_model_path ^ &quot;param_batch_vehicles_&quot; ^ Int.toString(day) ^ &quot;.txt&quot;
                 </ml>
             </block>
             <block id='ID1412310166'>
@@ -552,50 +568,6 @@
                         colset AVAILABLE_VEHICLE = product VEHICLE_STATE * VEHICLE_ROUTES timed;
                     </layout>
                 </color>
-                <color id='ID7833175046'>
-                    <id>
-                        CLIENT_PROCESS_RESULT
-                    </id>
-                    <timed>
-                    </timed>
-                    <record>
-                        <recordfield>
-                            <id>
-                                served_c
-                            </id>
-                            <id>
-                                CLIENTS
-                            </id>
-                        </recordfield>
-                        <recordfield>
-                            <id>
-                                c_req
-                            </id>
-                            <id>
-                                CLIENTS
-                            </id>
-                        </recordfield>
-                        <recordfield>
-                            <id>
-                                updated_vrs
-                            </id>
-                            <id>
-                                VEHICLE_ROUTES
-                            </id>
-                        </recordfield>
-                        <recordfield>
-                            <id>
-                                updated_c_sts
-                            </id>
-                            <id>
-                                CLIENT_STATES
-                            </id>
-                        </recordfield>
-                    </record>
-                    <layout>
-                        colset CLIENT_PROCESS_RESULT = record served_c: CLIENTS * c_req: CLIENTS * updated_vrs: VEHICLE_ROUTES * updated_c_sts: CLIENT_STATES timed;
-                    </layout>
-                </color>
                 <color id='ID8881767686'>
                     <id>
                         ROUTE
@@ -657,8 +629,6 @@
                     <id>
                         DRIVE_STATE
                     </id>
-                    <timed>
-                    </timed>
                     <record>
                         <recordfield>
                             <id>
@@ -702,10 +672,42 @@
                         </recordfield>
                         <recordfield>
                             <id>
+                                s_loc
+                            </id>
+                            <id>
+                                STRING
+                            </id>
+                        </recordfield>
+                        <recordfield>
+                            <id>
+                                e_loc
+                            </id>
+                            <id>
+                                STRING
+                            </id>
+                        </recordfield>
+                        <recordfield>
+                            <id>
+                                s_time
+                            </id>
+                            <id>
+                                TIME
+                            </id>
+                        </recordfield>
+                        <recordfield>
+                            <id>
                                 e_time
                             </id>
                             <id>
                                 TIME
+                            </id>
+                        </recordfield>
+                        <recordfield>
+                            <id>
+                                dist
+                            </id>
+                            <id>
+                                INT
                             </id>
                         </recordfield>
                         <recordfield>
@@ -718,7 +720,7 @@
                         </recordfield>
                     </record>
                     <layout>
-                        colset DRIVE_STATE = record served_c:CLIENTS * free_vehicle:VEHICLE_STATES * unload_vehicle:VEHICLE_STATES * c_req:CLIENTS * vrs:VEHICLE_ROUTES * e_time:TIME * c_sts: CLIENT_STATES timed;
+                        colset DRIVE_STATE = record served_c:CLIENTS * free_vehicle:VEHICLE_STATES * unload_vehicle:VEHICLE_STATES * c_req:CLIENTS * vrs:VEHICLE_ROUTES * s_loc: STRING * e_loc: STRING * s_time:TIME * e_time:TIME * dist: INT * c_sts: CLIENT_STATES;
                     </layout>
                 </color>
                 <color id='ID2728826410'>
@@ -1090,120 +1092,6 @@
     SOME(route) =&gt; route
   | NONE =&gt; {from=&quot;&quot;, to=&quot;&quot;, e_time=0, e_dist=0}; (* Default empty route if not found *)
                 </ml>
-                <ml id='ID6518679203'>
-                    fun process_client (vehicle: VEHICLE_STATE, clients: CLIENTS, c_sts: CLIENT_STATES, vrs: VEHICLE_ROUTES) : CLIENT_PROCESS_RESULT =
-  let
-    (* Step 1: Get the first client and remaining clients *)
-    val c = hd clients
-    val remaining_clients = tl clients
-
-    (* Step 2: Fetch the client state for the first client *)
-    fun find_client_state (id: STRING, c_sts: CLIENT_STATES) : CLIENT_STATE =
-      List.hd (List.filter (fn cs =&gt; #id cs = id) c_sts)
-
-    val client_state = find_client_state (c, c_sts)
-    val client_cap = #cap client_state
-
-    val prevLoc = #loc vehicle
-    val curLoc = c
-
-    (* Step 3: Initialize placeholders for updates *)
-    fun update_client_state (c_sts: CLIENT_STATES, updated_client: CLIENT_STATE) : CLIENT_STATES =
-      List.map (fn cs =&gt; if #id cs = #id updated_client then updated_client else cs) c_sts
-
-    fun update_vehicle_routes (vrs: VEHICLE_ROUTES, updated_vehicle: VEHICLE_STATE, remaining_clients: CLIENTS) : VEHICLE_ROUTES =
-      List.map (fn (v, cl) =&gt;
-        if v = vehicle then (updated_vehicle, remaining_clients) else (v, cl)
-      ) vrs
-  in
-    if client_cap &gt; #cap vehicle then
-      let
-        (* Case 1: Vehicle capacity is insufficient *)
-        val diff = client_cap - #cap vehicle
-        
-        val zeroed_vehicle = {id = #id vehicle, cap = 0, dist_trvl = #dist_trvl vehicle, loc = curLoc}
-        val updated_client_state = {id = #id client_state, cap = diff}
-        val updated_c_sts = update_client_state (c_sts, updated_client_state)
-        val updated_vrs = update_vehicle_routes (vrs, zeroed_vehicle, remaining_clients)
-      in
-        {served_c = [], c_req = [c], updated_vrs = updated_vrs, updated_c_sts = updated_c_sts}
-      end
-    else
-      let
-        (* Case 2: Vehicle capacity is sufficient *)
-        val reduced_vehicle = {id = #id vehicle, cap = #cap vehicle - client_cap, dist_trvl = #dist_trvl vehicle, loc = curLoc}
-        val zeroed_client_state = {id = #id client_state, cap = 0}
-        val updated_c_sts = update_client_state (c_sts, zeroed_client_state)
-        val updated_vrs = update_vehicle_routes (vrs, reduced_vehicle, remaining_clients)
-      in
-        {served_c = [c], c_req = [], updated_vrs = updated_vrs, updated_c_sts = updated_c_sts}
-      end
-  end;
-                </ml>
-                <ml id='ID7829565269'>
-                    fun drive_vehicle_old (vrs: VEHICLE_ROUTES, c_sts: CLIENT_STATES, rts: ROUTES) : VEHICLE_DRIVE =
-  let
-    (* Step 1: Select the first route *)
-    val (vehicle, clients) = hd vrs
-
-    val prevLoc = #loc vehicle
-
-    fun update_vehicle_distance (vehicle: VEHICLE_STATE, distance: INT) : VEHICLE_STATE =
-        {id = #id vehicle, cap = #cap vehicle, dist_trvl = #dist_trvl vehicle + distance, loc = #loc vehicle};
-
-    (* Step 2: Increase the distance traveled *)
-    val updated_vehicle = update_vehicle_distance(vehicle, 10)
-  in
-    if #cap updated_vehicle &lt; 50 andalso List.null clients then
-      let
-        (* Step 3: Handle vehicle unloading *)
-        val curLoc = &quot;unload&quot;
-        (* Reset the vehicle&apos;s capacity and add it to the unload_vehicle list *)
-        val reset_vehicle = {id = #id updated_vehicle, cap = 50, dist_trvl = #dist_trvl updated_vehicle, loc = curLoc}
-        val filtered_vrs = List.filter (fn (v, _) =&gt; #id v &lt;&gt; #id updated_vehicle) vrs
-        val updated_vrs = (reset_vehicle, clients) :: filtered_vrs
-      in                {
-          served_c = [],
-          free_vehicle = [],
-          unload_vehicle = [updated_vehicle],
-          c_req = [],
-          vrs = updated_vrs,
-          c_sts = c_sts
-        }
-      end
-    else if List.null clients then
-      let
-        (* Step 3: Handle vehicle freeing *)
-        val curLoc = &quot;depot&quot;
-        (* Add to the free_vehicle list and remove the route *)
-        val filtered_vrs = List.filter (fn (v, _) =&gt; #id v &lt;&gt; #id updated_vehicle) vrs        
-      in                {
-          served_c = [],
-          free_vehicle = [updated_vehicle],
-          unload_vehicle = [],
-          c_req = [],
-          vrs = filtered_vrs,
-          c_sts = c_sts
-        }
-      end
-    else
-      let
-        (* Step 4: Handle the first client in the route *)        
-        val filtered_vrs = List.filter (fn (v, _) =&gt; #id v &lt;&gt; #id updated_vehicle) vrs                                
-        val updated_vrs = (updated_vehicle, clients) :: filtered_vrs
-        val client_process_result = process_client(updated_vehicle, clients, c_sts, updated_vrs)                
-      in
-        {
-          served_c = #served_c client_process_result,
-          free_vehicle = [],
-          unload_vehicle = [],
-          c_req = #c_req client_process_result,
-          vrs = #updated_vrs client_process_result,
-          c_sts = #updated_c_sts client_process_result
-        }
-      end
-  end;
-                </ml>
                 <ml id='ID7043465939'>
                     fun find_available_vehicle (vrs: VEHICLE_ROUTES) : AVAILABLE_VEHICLE =
   case List.partition (fn (vehicle, clients) =&gt; List.null clients) vrs of
@@ -1288,7 +1176,11 @@
           unload_vehicle = [],
           c_req = [],
           vrs = [],
+          s_loc = prevLoc,
+          e_loc = curLoc,
+          s_time = time(),
           e_time = time() + #e_time route,
+          dist = #e_dist route,
           c_sts = c_sts
         }
       end    
@@ -1305,7 +1197,11 @@
           unload_vehicle = [{id = #id vehicle, cap = #cap vehicle, dist_trvl = #dist_trvl vehicle + #e_dist route, loc = curLoc}],
           c_req = [],
           vrs = [({id = #id vehicle, cap = 50, dist_trvl = #dist_trvl vehicle + #e_dist route, loc = curLoc}, remainingClients)],
+          s_loc = prevLoc,
+          e_loc = curLoc,
+          s_time = time(),
           e_time = time() + #e_time route,
+          dist = #e_dist route,
           c_sts = c_sts
         }
       end
@@ -1344,7 +1240,10 @@
               unload_vehicle = [],
               c_req = [],
               vrs = [(zeroed_vehicle, &quot;unload&quot;::clients)],              
-              e_time = time() + #e_time route,                                          
+              s_loc = prevLoc,
+              e_loc = curLoc,
+              s_time = time(),
+              e_time = time() + #e_time route,              dist = #e_dist route,                                       
               c_sts = updated_c_sts
             }
           end
@@ -1361,7 +1260,11 @@
               unload_vehicle = [],
               c_req = [],
               vrs = [(reduced_vehicle, remaining_clients)],
+              s_loc = prevLoc,
+              e_loc = curLoc,
+              s_time = time(),
               e_time = time() + #e_time route,
+              dist = #e_dist route,
               c_sts = updated_c_sts
             }
           end
@@ -1549,6 +1452,116 @@
                         colset METRIC_ROUTES_COMPLETED = list METRIC_ROUTE_COMPLETED;
                     </layout>
                 </color>
+                <color id='ID2901946632'>
+                    <id>
+                        METRIC_DRIVE_POINTS
+                    </id>
+                    <record>
+                        <recordfield>
+                            <id>
+                                s_loc
+                            </id>
+                            <id>
+                                STRING
+                            </id>
+                        </recordfield>
+                        <recordfield>
+                            <id>
+                                e_loc
+                            </id>
+                            <id>
+                                STRING
+                            </id>
+                        </recordfield>
+                        <recordfield>
+                            <id>
+                                s_time
+                            </id>
+                            <id>
+                                TIME
+                            </id>
+                        </recordfield>
+                        <recordfield>
+                            <id>
+                                e_time
+                            </id>
+                            <id>
+                                TIME
+                            </id>
+                        </recordfield>
+                        <recordfield>
+                            <id>
+                                drive_time
+                            </id>
+                            <id>
+                                TIME
+                            </id>
+                        </recordfield>
+                        <recordfield>
+                            <id>
+                                drive_distance
+                            </id>
+                            <id>
+                                INT
+                            </id>
+                        </recordfield>
+                    </record>
+                    <layout>
+                        colset METRIC_DRIVE_POINTS = record s_loc: STRING * e_loc: STRING * s_time: TIME * e_time: TIME * drive_time: TIME * drive_distance: INT;
+                    </layout>
+                </color>
+                <color id='ID2902421815'>
+                    <id>
+                        METRIC_DRIVE_ROUTE
+                    </id>
+                    <list>
+                        <id>
+                            METRIC_DRIVE_POINTS
+                        </id>
+                    </list>
+                    <layout>
+                        colset METRIC_DRIVE_ROUTE = list METRIC_DRIVE_POINTS;
+                    </layout>
+                </color>
+                <color id='ID2902360189'>
+                    <id>
+                        METRIC_DRIVE_VEHICLE_ROUTE
+                    </id>
+                    <record>
+                        <recordfield>
+                            <id>
+                                v_id
+                            </id>
+                            <id>
+                                VEHICLE_ID
+                            </id>
+                        </recordfield>
+                        <recordfield>
+                            <id>
+                                route
+                            </id>
+                            <id>
+                                METRIC_DRIVE_ROUTE
+                            </id>
+                        </recordfield>
+                    </record>
+                    <layout>
+                        colset METRIC_DRIVE_VEHICLE_ROUTE = record v_id: VEHICLE_ID * route: METRIC_DRIVE_ROUTE;
+                    </layout>
+                </color>
+                <color id='ID2905911238'>
+                    <id>
+                        METRICS_DRIVE_VEHICLE_ROUTE
+                    </id>
+                    <list>
+                        <id>
+                            METRIC_DRIVE_VEHICLE_ROUTE
+                        </id>
+                    </list>
+                    <layout>
+                        colset METRICS_DRIVE_VEHICLE_ROUTE = list METRIC_DRIVE_VEHICLE_ROUTE;
+                    </layout>
+                </color>
                 <var id='ID2839743352'>
                     <type>
                         <id>
@@ -1579,6 +1592,114 @@
                         mtrs_rc
                     </id>
                 </var>
+                <var id='ID2906004567'>
+                    <type>
+                        <id>
+                            METRIC_DRIVE_VEHICLE_ROUTE
+                        </id>
+                    </type>
+                    <id>
+                        mtr_dr_vr
+                    </id>
+                </var>
+                <var id='ID2906006638'>
+                    <type>
+                        <id>
+                            METRICS_DRIVE_VEHICLE_ROUTE
+                        </id>
+                    </type>
+                    <id>
+                        mtrs_dr_vr
+                    </id>
+                </var>
+                <var id='ID2906008240'>
+                    <type>
+                        <id>
+                            METRIC_DRIVE_POINTS
+                        </id>
+                    </type>
+                    <id>
+                        mtr_dr_p
+                    </id>
+                </var>
+                <ml id='ID2898619293'>
+                    fun write_completed_routes_to_file (filename: STRING, m: METRIC_ROUTES_COMPLETED) =
+    let
+      val outstream = TextIO.openOut filename
+
+      fun tupleToString (v_id: string, dist: int, start_time: time, end_time: time, duration: time) =
+        v_id ^ &quot;,&quot; ^
+        Int.toString dist ^ &quot;,&quot; ^
+        IntInf.toString start_time ^ &quot;,&quot; ^
+        IntInf.toString end_time ^ &quot;,&quot; ^
+        IntInf.toString duration
+
+      fun writeList [] = ()
+        | writeList (c::rest) =
+            let
+              val _ = TextIO.output (outstream, tupleToString c ^ &quot;\n&quot;)
+            in
+              writeList rest
+            end
+
+      val _ = TextIO.output (outstream, &quot;vehicle_id,distance,start_time,end_time,duration\n&quot;)
+      val _ = writeList m
+      val _ = TextIO.closeOut outstream
+    in
+      ()
+    end;
+                </ml>
+                <ml id='ID2915571405'>
+                    fun add_metric_drive_vehicle_route (v_id: STRING, new_point: METRIC_DRIVE_POINTS, mtrs: METRICS_DRIVE_VEHICLE_ROUTE): METRICS_DRIVE_VEHICLE_ROUTE =
+  let
+    fun update [] = []
+      | update ({v_id=vid, route=r} :: rest) =
+          if vid = v_id then
+            {v_id = vid, route = r ^^ [new_point]} :: rest
+          else
+            {v_id = vid, route = r} :: update rest  
+  in
+    update mtrs
+  end;
+                </ml>
+                <ml id='ID2917820331'>
+                    fun write_drive_routes_to_file (filename: STRING, mtrs: METRICS_DRIVE_VEHICLE_ROUTE) =
+  let
+    val outstream = TextIO.openOut filename
+
+    fun pointToString (v_id, {s_loc, e_loc, s_time, e_time, drive_time, drive_distance}) =
+      v_id ^ &quot;,&quot; ^
+      s_loc ^ &quot;,&quot; ^
+      e_loc ^ &quot;,&quot; ^
+      IntInf.toString s_time ^ &quot;,&quot; ^
+      IntInf.toString e_time ^ &quot;,&quot; ^
+      IntInf.toString drive_time ^ &quot;,&quot; ^
+      Int.toString drive_distance
+
+    fun writeVehicle [] = ()
+      | writeVehicle ({v_id, route} :: rest) =
+          let
+            fun writePoints [] = ()
+              | writePoints (p :: ps) =
+                  let
+                    val _ = TextIO.output (outstream, pointToString (v_id, p) ^ &quot;\n&quot;)
+                  in
+                    writePoints ps
+                  end
+          in
+            writePoints route;
+            writeVehicle rest
+          end
+
+    val _ = TextIO.output (outstream,
+      &quot;vehicle_id,start_loc,end_loc,start_time,end_time,drive_time,distance\n&quot;)
+
+    val _ = writeVehicle mtrs
+    val _ = TextIO.closeOut outstream
+  in
+    ()
+  end;
+                </ml>
             </block>
         </globbox>
         <page id='ID6'>
@@ -1594,7 +1715,7 @@
                 <ellipse w='178.000000' h='53.000000'/>
                 <token x='-1.000000' y='-6.000000'>
                     <text>
-                        3
+                        1
                     </text>
                 </token>
                 <marking x='-119.000000' y='-98.000000' hidden='false'>
@@ -1695,8 +1816,7 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
             </place>
             <place id='ID6515452632'>
@@ -1811,8 +1931,7 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
             </place>
             <place id='ID7718123031'>
@@ -1966,8 +2085,7 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
             </place>
             <place id='ID8880957026'>
@@ -2020,7 +2138,7 @@
                 <ellipse w='134.000000' h='50.000000'/>
                 <token x='0.000000' y='-4.000000'>
                     <text>
-                        3
+                        4
                     </text>
                 </token>
                 <marking x='523.000000' y='108.000000' hidden='false'>
@@ -2043,8 +2161,7 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
             </place>
             <place id='ID9707431768'>
@@ -2081,8 +2198,7 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
             </place>
             <place id='ID0158517211'>
@@ -2119,8 +2235,7 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
             </place>
             <place id='ID2851343993'>
@@ -2157,8 +2272,7 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
             </place>
             <trans id='ID6515421684'>
@@ -2175,8 +2289,7 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </cond>
                 <time id='ID6515421684b'>
                     <posattr x='-898.000000' y='893.000000'/>
@@ -2192,8 +2305,7 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </code>
                 <priority id='ID6515421684d'>
                     <posattr x='-969.000000' y='824.000000'/>
@@ -2219,8 +2331,7 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </cond>
                 <time id='ID7718269196b'>
                     <posattr x='126.000000' y='1028.000000'/>
@@ -2236,8 +2347,7 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </code>
                 <priority id='ID7718269196d'>
                     <posattr x='0.000000' y='948.000000'/>
@@ -2263,24 +2373,21 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </cond>
                 <time id='ID8514692143b'>
                     <posattr x='197.000000' y='665.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID8514692143c'>
                     <posattr x='197.000000' y='612.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </code>
                 <priority id='ID8514692143d'>
                     <posattr x='122.000000' y='612.000000'/>
@@ -2306,32 +2413,28 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </cond>
                 <time id='ID8620130045b'>
                     <posattr x='233.000000' y='305.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID8620130045c'>
                     <posattr x='233.000000' y='226.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </code>
                 <priority id='ID8620130045d'>
                     <posattr x='80.000000' y='226.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </priority>
                 <subst portsock='(ID8621705314,ID8620268312)' subpage='ID8620130072'>
                     <subpageinfo id='ID8620130045e' name='init_client_states'>
@@ -2368,16 +2471,14 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID8930017427c'>
                     <posattr x='-260.000000' y='387.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </code>
                 <priority id='ID8930017427d'>
                     <posattr x='-355.000000' y='387.000000'/>
@@ -2403,32 +2504,28 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </cond>
                 <time id='ID9001986318b'>
                     <posattr x='-510.000000' y='671.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID9001986318c'>
                     <posattr x='-510.000000' y='606.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </code>
                 <priority id='ID9001986318d'>
                     <posattr x='-640.000000' y='606.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </priority>
                 <subst portsock='(ID9010164700,ID7584366169)(ID9010528729,ID8880957026)(ID9010260017,ID5465654679)(ID2712570609,ID5465634807)(ID9051363807,ID5465700161)(ID9088316944,ID7718123031)(ID9545783924,ID8929312687)(ID9038416276,ID9707431768)(ID2713174151,ID2851343993)' subpage='ID9001986598'>
                     <subpageinfo id='ID9001986318e' name='execute_route'>
@@ -2456,32 +2553,28 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </cond>
                 <time id='ID9703727503b'>
                     <posattr x='-1068.000000' y='305.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID9703727503c'>
                     <posattr x='-1068.000000' y='226.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </code>
                 <priority id='ID9703727503d'>
                     <posattr x='-1232.000000' y='226.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </priority>
                 <subst portsock='(ID9706329045,ID9707431768)(ID9707124783,ID5465654679)(ID9705020531,ID5465634807)(ID9908887787,ID8880957026)' subpage='ID9703727572'>
                     <subpageinfo id='ID9703727503e' name='dynamic_request'>
@@ -2509,32 +2602,28 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </cond>
                 <time id='ID0147743021b'>
                     <posattr x='-855.000000' y='590.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID0147743021c'>
                     <posattr x='-855.000000' y='535.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </code>
                 <priority id='ID0147743021d'>
                     <posattr x='-913.000000' y='535.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </priority>
                 <subst portsock='(ID0148192059,ID0158517211)' subpage='ID0147743042'>
                     <subpageinfo id='ID0147743021e' name='init_map_states'>
@@ -2562,24 +2651,21 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </cond>
                 <time id='ID0158636019b'>
                     <posattr x='-996.000000' y='496.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID0158636019c'>
                     <posattr x='-996.000000' y='441.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </code>
                 <priority id='ID0158636019d'>
                     <posattr x='-1082.000000' y='441.000000'/>
@@ -2605,32 +2691,28 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </cond>
                 <time id='ID0520935700b'>
                     <posattr x='278.000000' y='1070.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID0520935700c'>
                     <posattr x='278.000000' y='1007.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </code>
                 <priority id='ID0520935700d'>
                     <posattr x='154.000000' y='1007.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </priority>
                 <subst portsock='(ID0521024349,ID7718248825)' subpage='ID0520935789'>
                     <subpageinfo id='ID0520935700e' name='init_clients'>
@@ -2658,32 +2740,28 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </cond>
                 <time id='ID0521874254b'>
                     <posattr x='-1099.000000' y='1026.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID0521874254c'>
                     <posattr x='-1099.000000' y='965.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </code>
                 <priority id='ID0521874254d'>
                     <posattr x='-1202.000000' y='965.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </priority>
                 <subst portsock='(ID0521930958,ID7720335414)' subpage='ID0521874345'>
                     <subpageinfo id='ID0521874254e' name='init_vehicles'>
@@ -2729,16 +2807,14 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </code>
                 <priority id='ID1868901351d'>
                     <posattr x='-652.000000' y='961.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </priority>
                 <subst portsock='(ID1869916105,ID6515452632)(ID1869888710,ID6517414667)(ID1875869072,ID7584366169)(ID2729361458,ID2851343993)' subpage='ID1868901745'>
                     <subpageinfo id='ID1868901351e' name='batch_routes'>
@@ -3453,7 +3529,7 @@ else empty
                 </annot>
                 <text>
                 </text>
-                <bendpoint id='ID2856907980' serial='1'>
+                <bendpoint id='ID2904887287' serial='1'>
                     <posattr x='-955.000000' y='477'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
@@ -3621,16 +3697,14 @@ else empty
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </cond>
                 <time id='ID8620151851b'>
                     <posattr x='-201.000000' y='146.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID8620151851c'>
                     <posattr x='-65.000000' y='-96.000000'/>
@@ -3689,7 +3763,7 @@ end;
                 <marking x='0.000000' y='0.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`1
                     </text>
                 </marking>
                 <type id='ID8620165984a'>
@@ -3729,7 +3803,7 @@ end;
                     ClientState
                 </text>
                 <ellipse w='135.000000' h='42.000000'/>
-                <token x='12.000000' y='-1.000000'>
+                <token x='13.000000' y='-1.000000'>
                     <text>
                         3
                     </text>
@@ -3754,8 +3828,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
                 <port id='ID8621705314e' type='Out'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -3813,7 +3886,7 @@ end;
             <constraints>
             </constraints>
             <place id='ID9010164700'>
-                <posattr x='-404.000000' y='148.000000'/>
+                <posattr x='-404.000000' y='100.000000'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
                 <lineattr colour='Black' thick='1' type='Solid'/>
                 <textattr colour='Black' bold='false'/>
@@ -3826,14 +3899,14 @@ end;
                         3
                     </text>
                 </token>
-                <marking x='90.000000' y='-32.000000' hidden='false'>
+                <marking x='90.000000' y='16.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
                         empty
                     </text>
                 </marking>
                 <type id='ID9010164700a'>
-                    <posattr x='-287.000000' y='119.000000'/>
+                    <posattr x='-287.000000' y='71.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -3842,7 +3915,7 @@ end;
                     </text>
                 </type>
                 <initmark id='ID9010164700b'>
-                    <posattr x='-316.000000' y='178.000000'/>
+                    <posattr x='-316.000000' y='130.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -3852,7 +3925,7 @@ end;
                 <port id='ID9010164700e' type='In'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='0' type='Solid'/>
-                    <posattr x='-404.000000' y='126.000000'/>
+                    <posattr x='-404.000000' y='78.000000'/>
                     <textattr colour='Black' bold='false'/>
                     <text>
                         In
@@ -3860,7 +3933,7 @@ end;
                 </port>
             </place>
             <place id='ID9010260017'>
-                <posattr x='709.000000' y='-113.000000'/>
+                <posattr x='714.000000' y='-267.000000'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
                 <lineattr colour='Black' thick='1' type='Solid'/>
                 <textattr colour='Black' bold='false'/>
@@ -3873,14 +3946,15 @@ end;
                         2
                     </text>
                 </token>
-                <marking x='-132.000000' y='100.000000' hidden='false'>
+                <marking x='-137.000000' y='254.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`&quot;c3&quot;@21602+++
+1`&quot;c5&quot;@21609
                     </text>
                 </marking>
                 <type id='ID9010260017a'>
-                    <posattr x='799.000000' y='-145.000000'/>
+                    <posattr x='804.000000' y='-299.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -3889,7 +3963,7 @@ end;
                     </text>
                 </type>
                 <initmark id='ID9010260017b'>
-                    <posattr x='795.000000' y='-80.000000'/>
+                    <posattr x='800.000000' y='-234.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -3899,7 +3973,7 @@ end;
                 <port id='ID9010260017e' type='I/O'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='0' type='Solid'/>
-                    <posattr x='710.000000' y='-138.000000'/>
+                    <posattr x='715.000000' y='-292.000000'/>
                     <textattr colour='Black' bold='false'/>
                     <text>
                         In/Out
@@ -3920,10 +3994,10 @@ end;
                         1
                     </text>
                 </token>
-                <marking x='-456.000000' y='-283.000000' hidden='false'>
+                <marking x='-948.000000' y='-444.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[]
+                        1`[{from=&quot;c1&quot;,to=&quot;depot&quot;,e_time=93,e_dist=2948},{from=&quot;c1&quot;,to=&quot;c2&quot;,e_time=26,e_dist=848},{from=&quot;c3&quot;,to=&quot;c2&quot;,e_time=34,e_dist=1296},{from=&quot;c5&quot;,to=&quot;depot&quot;,e_time=8,e_dist=736},{from=&quot;c5&quot;,to=&quot;c1&quot;,e_time=80,e_dist=1154},{from=&quot;c1&quot;,to=&quot;c5&quot;,e_time=10,e_dist=1092},{from=&quot;depot&quot;,to=&quot;c3&quot;,e_time=43,e_dist=2172},{from=&quot;c6&quot;,to=&quot;c4&quot;,e_time=47,e_dist=1923},{from=&quot;c1&quot;,to=&quot;c3&quot;,e_time=40,e_dist=3359},{from=&quot;c4&quot;,to=&quot;depot&quot;,e_time=72,e_dist=3514},{from=&quot;c6&quot;,to=&quot;c1&quot;,e_time=46,e_dist=2010},{from=&quot;c2&quot;,to=&quot;c5&quot;,e_time=56,e_dist=2870},{from=&quot;c6&quot;,to=&quot;c5&quot;,e_time=27,e_dist=498},{from=&quot;unload&quot;,to=&quot;c5&quot;,e_time=4,e_dist=1296},{from=&quot;c3&quot;,to=&quot;c5&quot;,e_time=2,e_dist=190},{from=&quot;c1&quot;,to=&quot;unload&quot;,e_time=60,e_dist=3461},{from=&quot;depot&quot;,to=&quot;c2&quot;,e_time=33,e_dist=1971},{from=&quot;c4&quot;,to=&quot;c5&quot;,e_time=94,e_dist=1548},{from=&quot;depot&quot;,to=&quot;c1&quot;,e_time=74,e_dist=3375},{from=&quot;c2&quot;,to=&quot;c1&quot;,e_time=75,e_dist=1075},{from=&quot;c2&quot;,to=&quot;unload&quot;,e_time=96,e_dist=113},{from=&quot;unload&quot;,to=&quot;c2&quot;,e_time=21,e_dist=2264},{from=&quot;c5&quot;,to=&quot;unload&quot;,e_time=30,e_dist=3432},{from=&quot;unload&quot;,to=&quot;c4&quot;,e_time=34,e_dist=559},{from=&quot;c6&quot;,to=&quot;c2&quot;,e_time=5,e_dist=575},{from=&quot;unload&quot;,to=&quot;c1&quot;,e_time=90,e_dist=578},{from=&quot;c4&quot;,to=&quot;c3&quot;,e_time=84,e_dist=829},{from=&quot;c3&quot;,to=&quot;depot&quot;,e_time=53,e_dist=2570},{from=&quot;c4&quot;,to=&quot;unload&quot;,e_time=3,e_dist=2863},{from=&quot;c5&quot;,to=&quot;c2&quot;,e_time=20,e_dist=3418},{from=&quot;c3&quot;,to=&quot;c6&quot;,e_time=83,e_dist=3427},{from=&quot;c2&quot;,to=&quot;c6&quot;,e_time=89,e_dist=2494},{from=&quot;c2&quot;,to=&quot;c4&quot;,e_time=81,e_dist=3071},{from=&quot;depot&quot;,to=&quot;unload&quot;,e_time=39,e_dist=279},{from=&quot;unload&quot;,to=&quot;c3&quot;,e_time=49,e_dist=1405},{from=&quot;c5&quot;,to=&quot;c3&quot;,e_time=46,e_dist=381},{from=&quot;c6&quot;,to=&quot;depot&quot;,e_time=85,e_dist=1768},{from=&quot;c6&quot;,to=&quot;c3&quot;,e_time=50,e_dist=733},{from=&quot;c6&quot;,to=&quot;unload&quot;,e_time=80,e_dist=245},{from=&quot;c4&quot;,to=&quot;c6&quot;,e_time=28,e_dist=2799},{from=&quot;depot&quot;,to=&quot;c6&quot;,e_time=85,e_dist=2936},{from=&quot;c5&quot;,to=&quot;c4&quot;,e_time=3,e_dist=3536},{from=&quot;unload&quot;,to=&quot;depot&quot;,e_time=100,e_dist=3390},{from=&quot;depot&quot;,to=&quot;c4&quot;,e_time=84,e_dist=312},{from=&quot;c2&quot;,to=&quot;depot&quot;,e_time=50,e_dist=654},{from=&quot;unload&quot;,to=&quot;c6&quot;,e_time=96,e_dist=383},{from=&quot;c3&quot;,to=&quot;c4&quot;,e_time=9,e_dist=2376},{from=&quot;c5&quot;,to=&quot;c6&quot;,e_time=64,e_dist=1723},{from=&quot;c1&quot;,to=&quot;c4&quot;,e_time=54,e_dist=2804},{from=&quot;c4&quot;,to=&quot;c2&quot;,e_time=57,e_dist=2967},{from=&quot;c1&quot;,to=&quot;c6&quot;,e_time=26,e_dist=1817},{from=&quot;depot&quot;,to=&quot;c5&quot;,e_time=12,e_dist=763},{from=&quot;c3&quot;,to=&quot;c1&quot;,e_time=6,e_dist=1610},{from=&quot;c3&quot;,to=&quot;unload&quot;,e_time=26,e_dist=3213},{from=&quot;c4&quot;,to=&quot;c1&quot;,e_time=14,e_dist=2297},{from=&quot;c2&quot;,to=&quot;c3&quot;,e_time=83,e_dist=2200}]
                     </text>
                 </marking>
                 <type id='ID9010528729a'>
@@ -3954,7 +4028,7 @@ end;
                 </port>
             </place>
             <place id='ID9010648553'>
-                <posattr x='566.000000' y='149.000000'/>
+                <posattr x='748.000000' y='130.000000'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
                 <lineattr colour='Black' thick='1' type='Solid'/>
                 <textattr colour='Black' bold='false'/>
@@ -3962,19 +4036,19 @@ end;
                     FinishedRoute
                 </text>
                 <ellipse w='141.000000' h='44.000000'/>
-                <token x='15.000000' y='-2.000000'>
+                <token x='16.000000' y='-2.000000'>
                     <text>
                         1
                     </text>
                 </token>
-                <marking x='-76.000000' y='30.000000' hidden='false'>
+                <marking x='-258.000000' y='49.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
                         empty
                     </text>
                 </marking>
                 <type id='ID9010648553a'>
-                    <posattr x='686.000000' y='120.000000'/>
+                    <posattr x='868.000000' y='101.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -3983,7 +4057,7 @@ end;
                     </text>
                 </type>
                 <initmark id='ID9010648553b'>
-                    <posattr x='655.000000' y='179.000000'/>
+                    <posattr x='837.000000' y='160.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -3992,7 +4066,7 @@ end;
                 </initmark>
             </place>
             <place id='ID9038416276'>
-                <posattr x='-187.000000' y='-331.000000'/>
+                <posattr x='-229.000000' y='-282.000000'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
                 <lineattr colour='Black' thick='1' type='Solid'/>
                 <textattr colour='Black' bold='false'/>
@@ -4002,17 +4076,17 @@ end;
                 <ellipse w='152.000000' h='43.000000'/>
                 <token x='-17.000000' y='-19.000000'>
                     <text>
-                        2
+                        1
                     </text>
                 </token>
-                <marking x='-272.000000' y='-59.000000' hidden='false'>
+                <marking x='-230.000000' y='-108.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
                         empty
                     </text>
                 </marking>
                 <type id='ID9038416276a'>
-                    <posattr x='-158.000000' y='-373.000000'/>
+                    <posattr x='-200.000000' y='-324.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4021,7 +4095,7 @@ end;
                     </text>
                 </type>
                 <initmark id='ID9038416276b'>
-                    <posattr x='-92.000000' y='-302.000000'/>
+                    <posattr x='-134.000000' y='-253.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4031,7 +4105,7 @@ end;
                 <port id='ID9038416276e' type='I/O'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='0' type='Solid'/>
-                    <posattr x='-186.000000' y='-352.000000'/>
+                    <posattr x='-228.000000' y='-303.000000'/>
                     <textattr colour='Black' bold='false'/>
                     <text>
                         In/Out
@@ -4039,7 +4113,7 @@ end;
                 </port>
             </place>
             <place id='ID9051114987'>
-                <posattr x='745.000000' y='-312.000000'/>
+                <posattr x='617.000000' y='-389.000000'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
                 <lineattr colour='Black' thick='1' type='Solid'/>
                 <textattr colour='Black' bold='false'/>
@@ -4052,14 +4126,15 @@ end;
                         2
                     </text>
                 </token>
-                <marking x='-192.000000' y='72.000000' hidden='false'>
+                <marking x='-64.000000' y='149.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`{id=&quot;v2&quot;,cap=16,dist_trvl=8203,loc=&quot;unload&quot;}@21903+++
+1`{id=&quot;v3&quot;,cap=36,dist_trvl=7534,loc=&quot;unload&quot;}@21877
                     </text>
                 </marking>
                 <type id='ID9051114987a'>
-                    <posattr x='857.000000' y='-342.000000'/>
+                    <posattr x='729.000000' y='-419.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4068,7 +4143,7 @@ end;
                     </text>
                 </type>
                 <initmark id='ID9051114987b'>
-                    <posattr x='828.000000' y='-281.000000'/>
+                    <posattr x='700.000000' y='-358.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4077,7 +4152,7 @@ end;
                 </initmark>
             </place>
             <place id='ID9051363807'>
-                <posattr x='745.000000' y='-447.000000'/>
+                <posattr x='247.000000' y='-388.000000'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
                 <lineattr colour='Black' thick='1' type='Solid'/>
                 <textattr colour='Black' bold='false'/>
@@ -4090,14 +4165,14 @@ end;
                         1
                     </text>
                 </token>
-                <marking x='-24.000000' y='38.000000' hidden='false'>
+                <marking x='474.000000' y='-21.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`&quot;c4&quot;@108156
                     </text>
                 </marking>
                 <type id='ID9051363807a'>
-                    <posattr x='841.000000' y='-479.000000'/>
+                    <posattr x='343.000000' y='-420.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4106,7 +4181,7 @@ end;
                     </text>
                 </type>
                 <initmark id='ID9051363807b'>
-                    <posattr x='837.000000' y='-414.000000'/>
+                    <posattr x='339.000000' y='-355.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4116,7 +4191,7 @@ end;
                 <port id='ID9051363807e' type='Out'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='0' type='Solid'/>
-                    <posattr x='746.000000' y='-472.000000'/>
+                    <posattr x='248.000000' y='-413.000000'/>
                     <textattr colour='Black' bold='false'/>
                     <text>
                         Out
@@ -4124,7 +4199,7 @@ end;
                 </port>
             </place>
             <place id='ID9088316944'>
-                <posattr x='640.000000' y='1.000000'/>
+                <posattr x='714.000000' y='-154.000000'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
                 <lineattr colour='Black' thick='1' type='Solid'/>
                 <textattr colour='Black' bold='false'/>
@@ -4137,14 +4212,14 @@ end;
                         1
                     </text>
                 </token>
-                <marking x='-857.000000' y='-195.000000' hidden='false'>
+                <marking x='-931.000000' y='-40.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[]
+                        1`[{id=&quot;c1&quot;,cap=0},{id=&quot;c3&quot;,cap=0},{id=&quot;c4&quot;,cap=0},{id=&quot;c5&quot;,cap=0},{id=&quot;c2&quot;,cap=0},{id=&quot;c6&quot;,cap=0},{id=&quot;c1&quot;,cap=0}]
                     </text>
                 </marking>
                 <type id='ID9088316944a'>
-                    <posattr x='759.000000' y='-29.000000'/>
+                    <posattr x='833.000000' y='-184.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4153,7 +4228,7 @@ end;
                     </text>
                 </type>
                 <initmark id='ID9088316944b'>
-                    <posattr x='730.000000' y='32.000000'/>
+                    <posattr x='804.000000' y='-123.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4163,7 +4238,7 @@ end;
                 <port id='ID9088316944e' type='I/O'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='0' type='Solid'/>
-                    <posattr x='641.000000' y='-22.000000'/>
+                    <posattr x='715.000000' y='-177.000000'/>
                     <textattr colour='Black' bold='false'/>
                     <text>
                         In/Out
@@ -4181,7 +4256,7 @@ end;
                 <ellipse w='180.000000' h='58.000000'/>
                 <token x='0.000000' y='-9.000000'>
                     <text>
-                        3
+                        1
                     </text>
                 </token>
                 <marking x='-13.000000' y='-28.000000' hidden='false'>
@@ -4218,27 +4293,29 @@ end;
                 </port>
             </place>
             <place id='ID2712570609'>
-                <posattr x='3.000000' y='128.000000'/>
+                <posattr x='-22.000000' y='272.000000'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
                 <lineattr colour='Black' thick='1' type='Solid'/>
                 <textattr colour='Black' bold='false'/>
                 <text>
-                    FinishedVehicle
+                    FreeVehicle
                 </text>
                 <ellipse w='145.000000' h='56.000000'/>
-                <token x='3.000000' y='-8.000000'>
+                <token x='4.000000' y='-8.000000'>
                     <text>
                         3
                     </text>
                 </token>
-                <marking x='10.000000' y='30.000000' hidden='false'>
+                <marking x='35.000000' y='-114.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`&quot;v1&quot;@108288+++
+1`&quot;v2&quot;@108229+++
+1`&quot;v3&quot;@108255
                     </text>
                 </marking>
                 <type id='ID2712570609a'>
-                    <posattr x='112.000000' y='93.000000'/>
+                    <posattr x='87.000000' y='237.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4247,7 +4324,7 @@ end;
                     </text>
                 </type>
                 <initmark id='ID2712570609b'>
-                    <posattr x='94.000000' y='164.000000'/>
+                    <posattr x='69.000000' y='308.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4257,7 +4334,7 @@ end;
                 <port id='ID2712570609e' type='I/O'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='0' type='Solid'/>
-                    <posattr x='4.000000' y='100.000000'/>
+                    <posattr x='-21.000000' y='244.000000'/>
                     <textattr colour='Black' bold='false'/>
                     <text>
                         In/Out
@@ -4265,7 +4342,7 @@ end;
                 </port>
             </place>
             <place id='ID2713174151'>
-                <posattr x='154.000000' y='381.000000'/>
+                <posattr x='175.000000' y='232.000000'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
                 <lineattr colour='Black' thick='1' type='Solid'/>
                 <textattr colour='Black' bold='false'/>
@@ -4278,14 +4355,14 @@ end;
                         1
                     </text>
                 </token>
-                <marking x='-222.000000' y='71.000000' hidden='false'>
+                <marking x='-243.000000' y='220.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
                         empty
                     </text>
                 </marking>
                 <type id='ID2713174151a'>
-                    <posattr x='281.000000' y='345.000000'/>
+                    <posattr x='302.000000' y='196.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4294,7 +4371,7 @@ end;
                     </text>
                 </type>
                 <initmark id='ID2713174151b'>
-                    <posattr x='240.000000' y='418.000000'/>
+                    <posattr x='261.000000' y='269.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4304,7 +4381,7 @@ end;
                 <port id='ID2713174151e' type='I/O'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='0' type='Solid'/>
-                    <posattr x='155.000000' y='352.000000'/>
+                    <posattr x='176.000000' y='203.000000'/>
                     <textattr colour='Black' bold='false'/>
                     <text>
                         In/Out
@@ -4312,27 +4389,27 @@ end;
                 </port>
             </place>
             <place id='ID2806606512'>
-                <posattr x='538.000000' y='381.000000'/>
+                <posattr x='495.000000' y='233.000000'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
                 <lineattr colour='Black' thick='1' type='Solid'/>
                 <textattr colour='Black' bold='false'/>
                 <text>
                     Metrics
                 </text>
-                <ellipse w='99.000000' h='77.000000'/>
-                <token x='1.000000' y='-18.000000'>
+                <ellipse w='121.000000' h='53.000000'/>
+                <token x='1.000000' y='-5.000000'>
                     <text>
                         1
                     </text>
                 </token>
-                <marking x='-62.000000' y='36.000000' hidden='false'>
+                <marking x='-29.000000' y='172.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
                         1`[]
                     </text>
                 </marking>
                 <type id='ID2806606512a'>
-                    <posattr x='671.000000' y='335.000000'/>
+                    <posattr x='638.000000' y='199.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4341,7 +4418,7 @@ end;
                     </text>
                 </type>
                 <initmark id='ID2806606512b'>
-                    <posattr x='595.000000' y='427.000000'/>
+                    <posattr x='562.000000' y='267.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4351,7 +4428,7 @@ end;
                 </initmark>
             </place>
             <place id='ID2807908732'>
-                <posattr x='-136.000000' y='241.000000'/>
+                <posattr x='-186.000000' y='374.000000'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
                 <lineattr colour='Black' thick='1' type='Solid'/>
                 <textattr colour='Black' bold='false'/>
@@ -4359,19 +4436,19 @@ end;
                     VehicleStartTime
                 </text>
                 <ellipse w='131.000000' h='57.000000'/>
-                <token x='1.000000' y='-8.000000'>
+                <token x='2.000000' y='-8.000000'>
                     <text>
                         1
                     </text>
                 </token>
-                <marking x='88.000000' y='9.000000' hidden='false'>
+                <marking x='138.000000' y='-124.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
                         empty
                     </text>
                 </marking>
                 <type id='ID2807908732a'>
-                    <posattr x='-5.000000' y='205.000000'/>
+                    <posattr x='-55.000000' y='338.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4380,7 +4457,7 @@ end;
                     </text>
                 </type>
                 <initmark id='ID2807908732b'>
-                    <posattr x='-52.000000' y='277.000000'/>
+                    <posattr x='-102.000000' y='410.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4389,7 +4466,7 @@ end;
                 </initmark>
             </place>
             <place id='ID2851896789'>
-                <posattr x='-44.000000' y='514.000000'/>
+                <posattr x='47.000000' y='92.000000'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
                 <lineattr colour='Black' thick='1' type='Solid'/>
                 <textattr colour='Black' bold='false'/>
@@ -4397,18 +4474,20 @@ end;
                     FinishedDay
                 </text>
                 <ellipse w='117.000000' h='59.000000'/>
-                <token x='0.000000' y='-9.000000'>
+                <token x='1.000000' y='-9.000000'>
                     <text>
+                        2
                     </text>
                 </token>
-                <marking x='10.000000' y='9.000000' hidden='false'>
+                <marking x='-142.000000' y='73.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`1@22003+++
+1`2@108288
                     </text>
                 </marking>
                 <type id='ID2851896789a'>
-                    <posattr x='33.000000' y='477.000000'/>
+                    <posattr x='124.000000' y='55.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4417,11 +4496,50 @@ end;
                     </text>
                 </type>
                 <initmark id='ID2851896789b'>
-                    <posattr x='33.000000' y='551.000000'/>
+                    <posattr x='124.000000' y='129.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
                     <text tool='CPN Tools' version='4.0.1'>
+                    </text>
+                </initmark>
+            </place>
+            <place id='ID2905831256'>
+                <posattr x='293.000000' y='13.000000'/>
+                <fillattr colour='White' pattern='Solid' filled='false'/>
+                <lineattr colour='Black' thick='1' type='Solid'/>
+                <textattr colour='Black' bold='false'/>
+                <text>
+                    MetricsVR
+                </text>
+                <ellipse w='124.000000' h='62.000000'/>
+                <token x='0.000000' y='-11.000000'>
+                    <text>
+                        1
+                    </text>
+                </token>
+                <marking x='-1697.000000' y='-619.000000' hidden='false'>
+                    <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
+                    <text>
+                        1`[]
+                    </text>
+                </marking>
+                <type id='ID2905831256a'>
+                    <posattr x='453.000000' y='-25.000000'/>
+                    <fillattr colour='White' pattern='Solid' filled='false'/>
+                    <lineattr colour='Black' thick='1' type='Solid'/>
+                    <textattr colour='Black' bold='false'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                        METRICS_DRIVE_VEHICLE_ROUTE
+                    </text>
+                </type>
+                <initmark id='ID2905831256b'>
+                    <posattr x='363.000000' y='52.000000'/>
+                    <fillattr colour='White' pattern='Solid' filled='false'/>
+                    <lineattr colour='Black' thick='1' type='Solid'/>
+                    <textattr colour='Black' bold='false'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                        []
                     </text>
                 </initmark>
             </place>
@@ -4435,7 +4553,7 @@ end;
                 </text>
                 <box w='111.000000' h='47.000000'/>
                 <cond id='ID9016350665a'>
-                    <posattr x='-166.000000' y='44.000000'/>
+                    <posattr x='-165.000000' y='44.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4452,7 +4570,7 @@ end;
                     </text>
                 </time>
                 <code id='ID9016350665c'>
-                    <posattr x='123.000000' y='-67.000000'/>
+                    <posattr x='20.000000' y='-64.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4461,18 +4579,17 @@ end;
 output(r1, t);
 action
 let
-val (vehicle_state, clients) = r;
-val vehicle_from = #loc vehicle_state;
-val vehicle_to = hd clients;
-val matched_route = find_route(vehicle_from, vehicle_to, rts);
-val travel_time = time() + (#e_time matched_route);
+  val (vs, c::_) = r
+  val from = #loc vs
+  val to = c
+  val route = find_route(from, to, rts)
 in
-(r, travel_time)
+  (r, time() + #e_time route)
 end
                     </text>
                 </code>
                 <priority id='ID9016350665d'>
-                    <posattr x='-236.000000' y='-17.000000'/>
+                    <posattr x='-235.000000' y='-17.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4482,7 +4599,7 @@ end
                 </priority>
             </trans>
             <trans id='ID9038478589'>
-                <posattr x='290.000000' y='-235.000000'/>
+                <posattr x='247.000000' y='-256.000000'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
                 <lineattr colour='Black' thick='1' type='Solid'/>
                 <textattr colour='Black' bold='false'/>
@@ -4491,7 +4608,7 @@ end
                 </text>
                 <box w='99.000000' h='39.000000'/>
                 <cond id='ID9038478589a'>
-                    <posattr x='246.000000' y='-208.000000'/>
+                    <posattr x='203.000000' y='-229.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4499,7 +4616,7 @@ end
                     </text>
                 </cond>
                 <time id='ID9038478589b'>
-                    <posattr x='333.000000' y='-208.000000'/>
+                    <posattr x='290.000000' y='-229.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4507,30 +4624,32 @@ end
                     </text>
                 </time>
                 <code id='ID9038478589c'>
-                    <posattr x='328.000000' y='-521.000000'/>
+                    <posattr x='1167.000000' y='-191.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
                     <text tool='CPN Tools' version='4.0.1'>
-                        input(r, rts, c_sts)
-output(c_req, v_unload, free_vehicle_states, c_sts_new, c_served, vrs, t)
+                        input(r, rts, c_sts, mtrs_dr_vr);
+output(c_req, v_unload, free_vehicle_states, c_sts_new, c_served, vrs, t, mtr_dr_p);
 action
 let
-val res = drive_vehicle(r, c_sts, rts);
-val res_c_req = #c_req res
-val res_v_unload = #unload_vehicle res
-(* val res_v_free = map (fn v =&gt; #id v) (#free_vehicle res) *)
-val res_c_sts_new = #c_sts res
-val res_c_served = #served_c res
-val res_vrs = #vrs res
-val res_t = #e_time res
+  val res = drive_vehicle(r, c_sts, rts)
+  val new_metric = {
+    s_loc = #s_loc res,
+    e_loc = #e_loc res,
+    s_time = #s_time res,
+    e_time = #e_time res,
+    drive_time = #e_time res - #s_time res,
+    drive_distance = #dist res
+  }
 in
-(res_c_req, res_v_unload, #free_vehicle res, res_c_sts_new, res_c_served, res_vrs, res_t)
-end;
+  (#c_req res, #unload_vehicle res, #free_vehicle res,
+   #c_sts res, #served_c res, #vrs res, #e_time res, new_metric)
+end
                     </text>
                 </code>
                 <priority id='ID9038478589d'>
-                    <posattr x='247.000000' y='-261.000000'/>
+                    <posattr x='206.000000' y='-282.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4540,7 +4659,7 @@ end;
                 </priority>
             </trans>
             <trans id='ID9546306232'>
-                <posattr x='-404.000000' y='-447.000000'/>
+                <posattr x='-404.000000' y='-388.000000'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
                 <lineattr colour='Black' thick='1' type='Solid'/>
                 <textattr colour='Black' bold='false'/>
@@ -4549,7 +4668,7 @@ end;
                 </text>
                 <box w='149.000000' h='45.000000'/>
                 <cond id='ID9546306232a'>
-                    <posattr x='-451.000000' y='-417.000000'/>
+                    <posattr x='-451.000000' y='-358.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4558,7 +4677,7 @@ end;
                     </text>
                 </cond>
                 <time id='ID9546306232b'>
-                    <posattr x='-336.000000' y='-417.000000'/>
+                    <posattr x='-336.000000' y='-358.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4566,7 +4685,7 @@ end;
                     </text>
                 </time>
                 <code id='ID9546306232c'>
-                    <posattr x='-336.000000' y='-476.000000'/>
+                    <posattr x='-336.000000' y='-417.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4574,7 +4693,7 @@ end;
                     </text>
                 </code>
                 <priority id='ID9546306232d'>
-                    <posattr x='-472.000000' y='-476.000000'/>
+                    <posattr x='-472.000000' y='-417.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4584,7 +4703,7 @@ end;
                 </priority>
             </trans>
             <trans id='ID2713429354'>
-                <posattr x='274.000000' y='205.000000'/>
+                <posattr x='351.000000' y='406.000000'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
                 <lineattr colour='Black' thick='1' type='Solid'/>
                 <textattr colour='Black' bold='false'/>
@@ -4593,7 +4712,7 @@ end;
                 </text>
                 <box w='159.000000' h='51.000000'/>
                 <cond id='ID2713429354a'>
-                    <posattr x='405.000000' y='238.000000'/>
+                    <posattr x='482.000000' y='439.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4602,7 +4721,7 @@ end;
                     </text>
                 </cond>
                 <time id='ID2713429354b'>
-                    <posattr x='347.000000' y='238.000000'/>
+                    <posattr x='424.000000' y='439.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4610,7 +4729,7 @@ end;
                     </text>
                 </time>
                 <code id='ID2713429354c'>
-                    <posattr x='466.000000' y='97.000000'/>
+                    <posattr x='977.000000' y='362.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4618,16 +4737,16 @@ end;
                         input(v, meta_rs, mm_batch);
 output(mtr_rc, mm_batch1);
 action
-let
-  val rem_v_ids = List.filter (fn v_id =&gt; v_id &lt;&gt; (#id v)) (#v_ids mm_batch)
-in
-  ((#id v, #dist_trvl v, #2 meta_rs, time(), time() - (#2 meta_rs)), 
-   {day = #day mm_batch, v_ids = rem_v_ids})
-end
+((#id v, 
+#dist_trvl v, 
+#2 meta_rs, time(), time() - (#2 meta_rs)), 
+{day = #day mm_batch, 
+v_ids = List.filter (fn v_id =&gt; v_id &lt;&gt; (#id v)) (#v_ids mm_batch)}
+)
                     </text>
                 </code>
                 <priority id='ID2713429354d'>
-                    <posattr x='200.000000' y='172.000000'/>
+                    <posattr x='277.000000' y='373.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4636,7 +4755,7 @@ end
                 </priority>
             </trans>
             <trans id='ID2831142727'>
-                <posattr x='305.000000' y='513.000000'/>
+                <posattr x='441.000000' y='117.000000'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
                 <lineattr colour='Black' thick='1' type='Solid'/>
                 <textattr colour='Black' bold='false'/>
@@ -4645,7 +4764,7 @@ end
                 </text>
                 <box w='131.000000' h='54.000000'/>
                 <cond id='ID2831142727a'>
-                    <posattr x='340.000000' y='548.000000'/>
+                    <posattr x='477.000000' y='152.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4654,7 +4773,7 @@ end
                     </text>
                 </cond>
                 <time id='ID2831142727b'>
-                    <posattr x='364.000000' y='548.000000'/>
+                    <posattr x='500.000000' y='152.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4662,47 +4781,30 @@ end
                     </text>
                 </time>
                 <code id='ID2831142727c'>
-                    <posattr x='865.000000' y='659.000000'/>
+                    <posattr x='1000.000000' y='18.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
                     <text tool='CPN Tools' version='4.0.1'>
-                        input(mm_batch, mtrs_rc);
+                        input(mm_batch, mtrs_rc, mtrs_dr_vr);
 output();
 action
-  let
-    fun write_completed_routes_to_file (filename: STRING, m: METRIC_ROUTES_COMPLETED) =
-    let
-        val outstream = TextIO.openOut filename
-
-        fun tupleToString (v_id: string, dist: int, start_time: time, end_time: time, duration: time) =
-            v_id ^ &quot;,&quot; ^
-            Int.toString dist ^ &quot;,&quot; ^
-            Real.toString (start_time) ^ &quot;,&quot; ^
-            Real.toString (end_time) ^ &quot;,&quot; ^
-            Real.toString (duration)
-
-        fun writeList [] = ()
-          | writeList (c::rest) =
-            let
-                val _ = TextIO.output (outstream, tupleToString c ^ &quot;\n&quot;)
-            in
-                writeList rest
-            end
-
-        val _ = writeList m
-        val _ = TextIO.closeOut outstream
-    in
-        ()
-    end;
-    val _ = write_completed_routes_to_file(base_model_path ^ &quot;stats_model_day_&quot; ^ Int.toString(#day mm_batch) ^ &quot;.txt&quot;, mtrs_rc)
-  in
-    ()
-  end;
+let
+val _ = write_completed_routes_to_file(
+output_path_stats_model_routes_completed(#day mm_batch),
+mtrs_rc
+)
+val _ = write_drive_routes_to_file(
+output_path_stats_drive_vehicle_routes(#day mm_batch),
+mtrs_dr_vr
+)
+in
+()
+end;
                     </text>
                 </code>
                 <priority id='ID2831142727d'>
-                    <posattr x='245.000000' y='479.000000'/>
+                    <posattr x='381.000000' y='83.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4719,7 +4821,7 @@ action
                 <transend idref='ID9016350665'/>
                 <placeend idref='ID9010164700'/>
                 <annot id='ID9016362002a'>
-                    <posattr x='-280.000000' y='95.000000'/>
+                    <posattr x='-287.000000' y='76.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4739,7 +4841,7 @@ action
                 <transend idref='ID9016350665'/>
                 <placeend idref='ID9038416276'/>
                 <annot id='ID9038429714a'>
-                    <posattr x='-215.000000' y='-126.000000'/>
+                    <posattr x='-176.000000' y='-111.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4779,7 +4881,7 @@ action
                 <transend idref='ID9038478589'/>
                 <placeend idref='ID9038416276'/>
                 <annot id='ID9041161524a'>
-                    <posattr x='44.000000' y='-276.000000'/>
+                    <posattr x='9.000000' y='-260.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4799,7 +4901,7 @@ action
                 <transend idref='ID9038478589'/>
                 <placeend idref='ID9010648553'/>
                 <annot id='ID9051186335a'>
-                    <posattr x='587.000000' y='64.000000'/>
+                    <posattr x='739.000000' y='51.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4819,7 +4921,7 @@ action
                 <transend idref='ID9038478589'/>
                 <placeend idref='ID9051114987'/>
                 <annot id='ID9051191701a'>
-                    <posattr x='639.000000' y='-257.000000'/>
+                    <posattr x='540.000000' y='-324.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4839,7 +4941,7 @@ action
                 <transend idref='ID9038478589'/>
                 <placeend idref='ID9051363807'/>
                 <annot id='ID9051388627a'>
-                    <posattr x='714.000000' y='-374.000000'/>
+                    <posattr x='300.000000' y='-361.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4859,7 +4961,7 @@ action
                 <transend idref='ID9038478589'/>
                 <placeend idref='ID9088316944'/>
                 <annot id='ID9088350950a'>
-                    <posattr x='449.000000' y='-120.000000'/>
+                    <posattr x='460.000000' y='-202.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4879,7 +4981,7 @@ action
                 <transend idref='ID9038478589'/>
                 <placeend idref='ID9038416276'/>
                 <annot id='ID9088731723a'>
-                    <posattr x='259.000000' y='-318.000000'/>
+                    <posattr x='195.000000' y='-335.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4899,7 +5001,7 @@ action
                 <transend idref='ID9038478589'/>
                 <placeend idref='ID9088316944'/>
                 <annot id='ID9088919022a'>
-                    <posattr x='482.000000' y='-134.000000'/>
+                    <posattr x='488.000000' y='-224.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4919,7 +5021,7 @@ action
                 <transend idref='ID9038478589'/>
                 <placeend idref='ID9010260017'/>
                 <annot id='ID9089094370a'>
-                    <posattr x='619.000000' y='-182.000000'/>
+                    <posattr x='593.000000' y='-305.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4939,7 +5041,7 @@ action
                 <transend idref='ID9038478589'/>
                 <placeend idref='ID9010528729'/>
                 <annot id='ID9089278587a'>
-                    <posattr x='85.000000' y='-221.000000'/>
+                    <posattr x='66.000000' y='-230.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4979,7 +5081,7 @@ action
                 <transend idref='ID9546306232'/>
                 <placeend idref='ID9545783924'/>
                 <annot id='ID9546338013a'>
-                    <posattr x='-364.000000' y='-290.000000'/>
+                    <posattr x='-364.000000' y='-264.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -4999,7 +5101,7 @@ action
                 <transend idref='ID9546306232'/>
                 <placeend idref='ID9051363807'/>
                 <annot id='ID9546353926a'>
-                    <posattr x='201.000000' y='-437.000000'/>
+                    <posattr x='-63.000000' y='-379.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -5019,7 +5121,7 @@ action
                 <transend idref='ID2713429354'/>
                 <placeend idref='ID9010648553'/>
                 <annot id='ID2713554261a'>
-                    <posattr x='442.000000' y='198.000000'/>
+                    <posattr x='582.000000' y='273.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -5039,7 +5141,7 @@ action
                 <transend idref='ID2713429354'/>
                 <placeend idref='ID2712570609'/>
                 <annot id='ID2716140463a'>
-                    <posattr x='178.000000' y='171.000000'/>
+                    <posattr x='248.000000' y='364.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -5059,7 +5161,7 @@ action
                 <transend idref='ID9016350665'/>
                 <placeend idref='ID2712570609'/>
                 <annot id='ID2716172583a'>
-                    <posattr x='-61.000000' y='79.000000'/>
+                    <posattr x='-67.000000' y='186.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -5079,7 +5181,7 @@ action
                 <transend idref='ID2713429354'/>
                 <placeend idref='ID2713174151'/>
                 <annot id='ID2733015755a'>
-                    <posattr x='153.000000' y='296.000000'/>
+                    <posattr x='266.000000' y='256.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -5099,7 +5201,7 @@ action
                 <transend idref='ID9016350665'/>
                 <placeend idref='ID2807908732'/>
                 <annot id='ID2807995624a'>
-                    <posattr x='-113.000000' y='148.000000'/>
+                    <posattr x='-144.000000' y='248.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -5119,7 +5221,7 @@ action
                 <transend idref='ID2713429354'/>
                 <placeend idref='ID2807908732'/>
                 <annot id='ID2830934908a'>
-                    <posattr x='105.000000' y='251.000000'/>
+                    <posattr x='133.000000' y='424.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -5139,7 +5241,7 @@ action
                 <transend idref='ID2831142727'/>
                 <placeend idref='ID2713174151'/>
                 <annot id='ID2831387983a'>
-                    <posattr x='264.000000' y='441.000000'/>
+                    <posattr x='324.000000' y='137.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -5159,7 +5261,7 @@ action
                 <transend idref='ID2713429354'/>
                 <placeend idref='ID2806606512'/>
                 <annot id='ID2831460464a'>
-                    <posattr x='455.000000' y='301.000000'/>
+                    <posattr x='426.000000' y='281.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -5179,7 +5281,7 @@ action
                 <transend idref='ID2831142727'/>
                 <placeend idref='ID2806606512'/>
                 <annot id='ID2831468922a'>
-                    <posattr x='390.000000' y='427.000000'/>
+                    <posattr x='494.000000' y='154.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -5199,7 +5301,7 @@ action
                 <transend idref='ID2831142727'/>
                 <placeend idref='ID2806606512'/>
                 <annot id='ID2840356610a'>
-                    <posattr x='432.000000' y='472.000000'/>
+                    <posattr x='432.000000' y='178.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -5219,7 +5321,7 @@ action
                 <transend idref='ID2713429354'/>
                 <placeend idref='ID2806606512'/>
                 <annot id='ID2840978562a'>
-                    <posattr x='487.000000' y='299.000000'/>
+                    <posattr x='413.000000' y='258.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -5239,7 +5341,7 @@ action
                 <transend idref='ID2713429354'/>
                 <placeend idref='ID2713174151'/>
                 <annot id='ID2841964989a'>
-                    <posattr x='260.000000' y='323.000000'/>
+                    <posattr x='251.000000' y='348.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -5259,12 +5361,132 @@ action
                 <transend idref='ID2831142727'/>
                 <placeend idref='ID2851896789'/>
                 <annot id='ID2851925119a'>
-                    <posattr x='128.000000' y='528.000000'/>
+                    <posattr x='234.000000' y='118.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
                     <text tool='CPN Tools' version='4.0.1'>
                         1`(#day mm_batch)@(time())
+                    </text>
+                </annot>
+                <text>
+                </text>
+            </arc>
+            <arc id='ID2906338523' orientation='TtoP' order='1'>
+                <posattr x='0' y='0'/>
+                <fillattr colour='White' pattern='Solid' filled='false'/>
+                <lineattr colour='Black' thick='1' type='Solid'/>
+                <textattr colour='Black' bold='false'/>
+                <arrowattr headsize='1' currentcyckle='2'/>
+                <transend idref='ID9016350665'/>
+                <placeend idref='ID2905831256'/>
+                <annot id='ID2906338523a'>
+                    <posattr x='192.000000' y='121.000000'/>
+                    <fillattr colour='White' pattern='Solid' filled='false'/>
+                    <lineattr colour='Black' thick='1' type='Solid'/>
+                    <textattr colour='Black' bold='false'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                        mtrs_dr_vr ^^ [{v_id=v_id,route=[]}]
+                    </text>
+                </annot>
+                <text>
+                </text>
+            </arc>
+            <arc id='ID2906599184' orientation='PtoT' order='1'>
+                <posattr x='0' y='0'/>
+                <fillattr colour='White' pattern='Solid' filled='false'/>
+                <lineattr colour='Black' thick='1' type='Solid'/>
+                <textattr colour='Black' bold='false'/>
+                <arrowattr headsize='1' currentcyckle='2'/>
+                <transend idref='ID9016350665'/>
+                <placeend idref='ID2905831256'/>
+                <annot id='ID2906599184a'>
+                    <posattr x='148.000000' y='-30.000000'/>
+                    <fillattr colour='White' pattern='Solid' filled='false'/>
+                    <lineattr colour='Black' thick='1' type='Solid'/>
+                    <textattr colour='Black' bold='false'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                        mtrs_dr_vr
+                    </text>
+                </annot>
+                <text>
+                </text>
+            </arc>
+            <arc id='ID2906708128' orientation='PtoT' order='1'>
+                <posattr x='0' y='0'/>
+                <fillattr colour='White' pattern='Solid' filled='false'/>
+                <lineattr colour='Black' thick='1' type='Solid'/>
+                <textattr colour='Black' bold='false'/>
+                <arrowattr headsize='1' currentcyckle='2'/>
+                <transend idref='ID9038478589'/>
+                <placeend idref='ID2905831256'/>
+                <annot id='ID2906708128a'>
+                    <posattr x='308.000000' y='-141.000000'/>
+                    <fillattr colour='White' pattern='Solid' filled='false'/>
+                    <lineattr colour='Black' thick='1' type='Solid'/>
+                    <textattr colour='Black' bold='false'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                        mtrs_dr_vr
+                    </text>
+                </annot>
+                <text>
+                </text>
+            </arc>
+            <arc id='ID2915940253' orientation='TtoP' order='1'>
+                <posattr x='0' y='0'/>
+                <fillattr colour='White' pattern='Solid' filled='false'/>
+                <lineattr colour='Black' thick='1' type='Solid'/>
+                <textattr colour='Black' bold='false'/>
+                <arrowattr headsize='1' currentcyckle='2'/>
+                <transend idref='ID9038478589'/>
+                <placeend idref='ID2905831256'/>
+                <annot id='ID2915940253a'>
+                    <posattr x='318.000000' y='-173.000000'/>
+                    <fillattr colour='White' pattern='Solid' filled='false'/>
+                    <lineattr colour='Black' thick='1' type='Solid'/>
+                    <textattr colour='Black' bold='false'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                        add_metric_drive_vehicle_route(#id (#1 r), mtr_dr_p, mtrs_dr_vr)
+                    </text>
+                </annot>
+                <text>
+                </text>
+            </arc>
+            <arc id='ID2916710950' orientation='PtoT' order='1'>
+                <posattr x='0' y='0'/>
+                <fillattr colour='White' pattern='Solid' filled='false'/>
+                <lineattr colour='Black' thick='1' type='Solid'/>
+                <textattr colour='Black' bold='false'/>
+                <arrowattr headsize='1' currentcyckle='2'/>
+                <transend idref='ID2831142727'/>
+                <placeend idref='ID2905831256'/>
+                <annot id='ID2916710950a'>
+                    <posattr x='338.000000' y='109.000000'/>
+                    <fillattr colour='White' pattern='Solid' filled='false'/>
+                    <lineattr colour='Black' thick='1' type='Solid'/>
+                    <textattr colour='Black' bold='false'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                        mtrs_dr_vr
+                    </text>
+                </annot>
+                <text>
+                </text>
+            </arc>
+            <arc id='ID2917931719' orientation='TtoP' order='1'>
+                <posattr x='0' y='0'/>
+                <fillattr colour='White' pattern='Solid' filled='false'/>
+                <lineattr colour='Black' thick='1' type='Solid'/>
+                <textattr colour='Black' bold='false'/>
+                <arrowattr headsize='1' currentcyckle='2'/>
+                <transend idref='ID2831142727'/>
+                <placeend idref='ID2905831256'/>
+                <annot id='ID2917931719a'>
+                    <posattr x='327.000000' y='102.000000'/>
+                    <fillattr colour='White' pattern='Solid' filled='false'/>
+                    <lineattr colour='Black' thick='1' type='Solid'/>
+                    <textattr colour='Black' bold='false'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                        []
                     </text>
                 </annot>
                 <text>
@@ -5298,7 +5520,8 @@ action
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </time>
                 <code id='ID9703843817c'>
                     <posattr x='-16.000000' y='-89.000000'/>
@@ -5340,21 +5563,24 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </cond>
                 <time id='ID9705088862b'>
                     <posattr x='-442.000000' y='245.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </time>
                 <code id='ID9705088862c'>
                     <posattr x='-442.000000' y='188.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </code>
                 <priority id='ID9705088862d'>
                     <posattr x='-575.000000' y='188.000000'/>
@@ -5380,21 +5606,24 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </cond>
                 <time id='ID9706526219b'>
                     <posattr x='-430.000000' y='-176.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </time>
                 <code id='ID9706526219c'>
                     <posattr x='-430.000000' y='-231.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </code>
                 <priority id='ID9706526219d'>
                     <posattr x='-587.000000' y='-231.000000'/>
@@ -5429,21 +5658,24 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </time>
                 <code id='ID0037588218c'>
                     <posattr x='-755.000000' y='82.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </code>
                 <priority id='ID0037588218d'>
                     <posattr x='-813.000000' y='82.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </priority>
             </trans>
             <trans id='ID0037592714'>
@@ -5469,21 +5701,24 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </time>
                 <code id='ID0037592714c'>
                     <posattr x='-755.000000' y='-91.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </code>
                 <priority id='ID0037592714d'>
                     <posattr x='-813.000000' y='-91.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </priority>
             </trans>
             <place id='ID9705020531'>
@@ -5495,7 +5730,7 @@ end
                     FreeVehicle
                 </text>
                 <ellipse w='127.000000' h='37.000000'/>
-                <token x='11.000000' y='2.000000'>
+                <token x='12.000000' y='2.000000'>
                     <text>
                         3
                     </text>
@@ -5503,7 +5738,9 @@ end
                 <marking x='-205.000000' y='-93.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`&quot;v1&quot;@108288+++
+1`&quot;v2&quot;@108229+++
+1`&quot;v3&quot;@108255
                     </text>
                 </marking>
                 <type id='ID9705020531a'>
@@ -5520,7 +5757,8 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </initmark>
                 <port id='ID9705020531e' type='I/O'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -5549,7 +5787,7 @@ end
                 <marking x='-92.000000' y='-29.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[]@0
+                        empty
                     </text>
                 </marking>
                 <type id='ID9705056525a'>
@@ -5582,7 +5820,7 @@ end
                 <ellipse w='156.000000' h='55.000000'/>
                 <token x='0.000000' y='-7.000000'>
                     <text>
-                        3
+                        1
                     </text>
                 </token>
                 <marking x='-25.000000' y='15.000000' hidden='false'>
@@ -5605,7 +5843,8 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </initmark>
                 <port id='ID9706329045e' type='I/O'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -5626,7 +5865,7 @@ end
                     ActiveRoutes
                 </text>
                 <ellipse w='161.000000' h='42.000000'/>
-                <token x='1.000000' y='-1.000000'>
+                <token x='2.000000' y='-1.000000'>
                     <text>
                         1
                     </text>
@@ -5634,7 +5873,7 @@ end
                 <marking x='-165.000000' y='-30.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[]@0
+                        empty
                     </text>
                 </marking>
                 <type id='ID9706460366a'>
@@ -5665,7 +5904,7 @@ end
                     ClientRequest
                 </text>
                 <ellipse w='153.000000' h='39.000000'/>
-                <token x='11.000000' y='1.000000'>
+                <token x='12.000000' y='1.000000'>
                     <text>
                         2
                     </text>
@@ -5673,7 +5912,8 @@ end
                 <marking x='-92.000000' y='-23.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`&quot;c3&quot;@21602+++
+1`&quot;c5&quot;@21609
                     </text>
                 </marking>
                 <type id='ID9707124783a'>
@@ -5690,7 +5930,8 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </initmark>
                 <port id='ID9707124783e' type='In'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -5716,7 +5957,7 @@ end
                         1
                     </text>
                 </token>
-                <marking x='-21.000000' y='-51.000000' hidden='false'>
+                <marking x='-20.000000' y='-51.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
                         empty
@@ -5736,7 +5977,8 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </initmark>
             </place>
             <place id='ID9908887787'>
@@ -5756,7 +5998,7 @@ end
                 <marking x='-11.000000' y='0.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[]
+                        1`[{from=&quot;c1&quot;,to=&quot;depot&quot;,e_time=93,e_dist=2948},{from=&quot;c1&quot;,to=&quot;c2&quot;,e_time=26,e_dist=848},{from=&quot;c3&quot;,to=&quot;c2&quot;,e_time=34,e_dist=1296},{from=&quot;c5&quot;,to=&quot;depot&quot;,e_time=8,e_dist=736},{from=&quot;c5&quot;,to=&quot;c1&quot;,e_time=80,e_dist=1154},{from=&quot;c1&quot;,to=&quot;c5&quot;,e_time=10,e_dist=1092},{from=&quot;depot&quot;,to=&quot;c3&quot;,e_time=43,e_dist=2172},{from=&quot;c6&quot;,to=&quot;c4&quot;,e_time=47,e_dist=1923},{from=&quot;c1&quot;,to=&quot;c3&quot;,e_time=40,e_dist=3359},{from=&quot;c4&quot;,to=&quot;depot&quot;,e_time=72,e_dist=3514},{from=&quot;c6&quot;,to=&quot;c1&quot;,e_time=46,e_dist=2010},{from=&quot;c2&quot;,to=&quot;c5&quot;,e_time=56,e_dist=2870},{from=&quot;c6&quot;,to=&quot;c5&quot;,e_time=27,e_dist=498},{from=&quot;unload&quot;,to=&quot;c5&quot;,e_time=4,e_dist=1296},{from=&quot;c3&quot;,to=&quot;c5&quot;,e_time=2,e_dist=190},{from=&quot;c1&quot;,to=&quot;unload&quot;,e_time=60,e_dist=3461},{from=&quot;depot&quot;,to=&quot;c2&quot;,e_time=33,e_dist=1971},{from=&quot;c4&quot;,to=&quot;c5&quot;,e_time=94,e_dist=1548},{from=&quot;depot&quot;,to=&quot;c1&quot;,e_time=74,e_dist=3375},{from=&quot;c2&quot;,to=&quot;c1&quot;,e_time=75,e_dist=1075},{from=&quot;c2&quot;,to=&quot;unload&quot;,e_time=96,e_dist=113},{from=&quot;unload&quot;,to=&quot;c2&quot;,e_time=21,e_dist=2264},{from=&quot;c5&quot;,to=&quot;unload&quot;,e_time=30,e_dist=3432},{from=&quot;unload&quot;,to=&quot;c4&quot;,e_time=34,e_dist=559},{from=&quot;c6&quot;,to=&quot;c2&quot;,e_time=5,e_dist=575},{from=&quot;unload&quot;,to=&quot;c1&quot;,e_time=90,e_dist=578},{from=&quot;c4&quot;,to=&quot;c3&quot;,e_time=84,e_dist=829},{from=&quot;c3&quot;,to=&quot;depot&quot;,e_time=53,e_dist=2570},{from=&quot;c4&quot;,to=&quot;unload&quot;,e_time=3,e_dist=2863},{from=&quot;c5&quot;,to=&quot;c2&quot;,e_time=20,e_dist=3418},{from=&quot;c3&quot;,to=&quot;c6&quot;,e_time=83,e_dist=3427},{from=&quot;c2&quot;,to=&quot;c6&quot;,e_time=89,e_dist=2494},{from=&quot;c2&quot;,to=&quot;c4&quot;,e_time=81,e_dist=3071},{from=&quot;depot&quot;,to=&quot;unload&quot;,e_time=39,e_dist=279},{from=&quot;unload&quot;,to=&quot;c3&quot;,e_time=49,e_dist=1405},{from=&quot;c5&quot;,to=&quot;c3&quot;,e_time=46,e_dist=381},{from=&quot;c6&quot;,to=&quot;depot&quot;,e_time=85,e_dist=1768},{from=&quot;c6&quot;,to=&quot;c3&quot;,e_time=50,e_dist=733},{from=&quot;c6&quot;,to=&quot;unload&quot;,e_time=80,e_dist=245},{from=&quot;c4&quot;,to=&quot;c6&quot;,e_time=28,e_dist=2799},{from=&quot;depot&quot;,to=&quot;c6&quot;,e_time=85,e_dist=2936},{from=&quot;c5&quot;,to=&quot;c4&quot;,e_time=3,e_dist=3536},{from=&quot;unload&quot;,to=&quot;depot&quot;,e_time=100,e_dist=3390},{from=&quot;depot&quot;,to=&quot;c4&quot;,e_time=84,e_dist=312},{from=&quot;c2&quot;,to=&quot;depot&quot;,e_time=50,e_dist=654},{from=&quot;unload&quot;,to=&quot;c6&quot;,e_time=96,e_dist=383},{from=&quot;c3&quot;,to=&quot;c4&quot;,e_time=9,e_dist=2376},{from=&quot;c5&quot;,to=&quot;c6&quot;,e_time=64,e_dist=1723},{from=&quot;c1&quot;,to=&quot;c4&quot;,e_time=54,e_dist=2804},{from=&quot;c4&quot;,to=&quot;c2&quot;,e_time=57,e_dist=2967},{from=&quot;c1&quot;,to=&quot;c6&quot;,e_time=26,e_dist=1817},{from=&quot;depot&quot;,to=&quot;c5&quot;,e_time=12,e_dist=763},{from=&quot;c3&quot;,to=&quot;c1&quot;,e_time=6,e_dist=1610},{from=&quot;c3&quot;,to=&quot;unload&quot;,e_time=26,e_dist=3213},{from=&quot;c4&quot;,to=&quot;c1&quot;,e_time=14,e_dist=2297},{from=&quot;c2&quot;,to=&quot;c3&quot;,e_time=83,e_dist=2200}]
                     </text>
                 </marking>
                 <type id='ID9908887787a'>
@@ -5773,7 +6015,8 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </initmark>
                 <port id='ID9908887787e' type='I/O'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -5802,7 +6045,7 @@ end
                 <marking x='-55.000000' y='30.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`1
                     </text>
                 </marking>
                 <type id='ID0037499240a'>
@@ -5819,7 +6062,8 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </initmark>
             </place>
             <place id='ID0037556999'>
@@ -5831,7 +6075,7 @@ end
                     Scheduler
                 </text>
                 <ellipse w='107.000000' h='46.000000'/>
-                <token x='11.000000' y='-2.000000'>
+                <token x='12.000000' y='-2.000000'>
                     <text>
                         1
                     </text>
@@ -5839,7 +6083,7 @@ end
                 <marking x='-98.000000' y='-36.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`0@21600
+                        1`3@172800
                     </text>
                 </marking>
                 <type id='ID0037556999a'>
@@ -6282,7 +6526,7 @@ else empty
                 </annot>
                 <text>
                 </text>
-                <bendpoint id='ID2842567105' serial='1'>
+                <bendpoint id='ID2940349997' serial='1'>
                     <posattr x='-661.000000' y='216'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
@@ -6308,7 +6552,7 @@ else empty
                 </annot>
                 <text>
                 </text>
-                <bendpoint id='ID2842567106' serial='1'>
+                <bendpoint id='ID2940349998' serial='1'>
                     <posattr x='-661.000000' y='-204'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
@@ -6337,7 +6581,7 @@ else empty
                 <marking x='0.000000' y='0.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`1
                     </text>
                 </marking>
                 <type id='ID0147787216a'>
@@ -6402,8 +6646,7 @@ else empty
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
                 <port id='ID0148192059e' type='Out'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -6429,16 +6672,14 @@ else empty
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </cond>
                 <time id='ID0147837093b'>
                     <posattr x='-398.000000' y='77.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID0147837093c'>
                     <posattr x='-268.000000' y='-159.000000'/>
@@ -6539,16 +6780,14 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </cond>
                 <time id='ID0520964292b'>
                     <posattr x='-174.000000' y='0.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID0520964292c'>
                     <posattr x='-65.000000' y='-232.000000'/>
@@ -6672,8 +6911,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
                 <port id='ID0521024349e' type='Out'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -6803,8 +7041,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
                 <port id='ID0521930958e' type='Out'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -6830,16 +7067,14 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </cond>
                 <time id='ID0521917708b'>
                     <posattr x='-180.000000' y='20.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID0521917708c'>
                     <posattr x='-67.000000' y='-213.000000'/>
@@ -6943,7 +7178,7 @@ end;
                 <marking x='-102.000000' y='-34.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`3
                     </text>
                 </marking>
                 <type id='ID1869157219a'>
@@ -6981,7 +7216,7 @@ end;
                 <marking x='0.000000' y='21.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`1@0
+                        1`4@259200
                     </text>
                 </marking>
                 <type id='ID1869188355a'>
@@ -7020,7 +7255,7 @@ end;
                 <marking x='-218.000000' y='52.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[]@0
+                        1`[&quot;c1&quot;,&quot;c3&quot;,&quot;c4&quot;,&quot;c5&quot;,&quot;c2&quot;,&quot;c6&quot;]@86400
                     </text>
                 </marking>
                 <type id='ID1869888710a'>
@@ -7067,7 +7302,7 @@ end;
                 <marking x='-194.000000' y='8.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[]@0
+                        1`[&quot;v3&quot;,&quot;v2&quot;,&quot;v1&quot;]@86400
                     </text>
                 </marking>
                 <type id='ID1869916105a'>
@@ -7111,7 +7346,7 @@ end;
                         1
                     </text>
                 </token>
-                <marking x='166.000000' y='-1.000000' hidden='false'>
+                <marking x='167.000000' y='-1.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
                         empty
@@ -7187,7 +7422,7 @@ end;
                         1
                     </text>
                 </token>
-                <marking x='212.000000' y='66.000000' hidden='false'>
+                <marking x='213.000000' y='66.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
                         empty
@@ -7263,7 +7498,7 @@ end;
                         1
                     </text>
                 </token>
-                <marking x='-202.000000' y='82.000000' hidden='false'>
+                <marking x='-201.000000' y='82.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
                         empty
@@ -7301,7 +7536,7 @@ end;
                         3
                     </text>
                 </token>
-                <marking x='-386.000000' y='-46.000000' hidden='false'>
+                <marking x='-385.000000' y='-46.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
                         empty
@@ -7351,7 +7586,7 @@ end;
                 <marking x='-9.000000' y='-55.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`3
                     </text>
                 </marking>
                 <type id='ID1902742473a'>
@@ -7705,17 +7940,17 @@ receive(&quot;ConBatch&quot;, stringDecode);
                     </text>
                 </time>
                 <code id='ID1871491496c'>
-                    <posattr x='-729.000000' y='187.000000'/>
+                    <posattr x='-732.000000' y='187.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
                     <text tool='CPN Tools' version='4.0.1'>
-                        input(cs, v_ids);
+                        input(cs, v_ids, tok);
 output();
 action
 let
-val _ = write_clients_to_file(base_model_path ^ &quot;param_batch_clients.txt&quot;, cs)
-val _ = write_vehicles_to_file(base_model_path ^ &quot;param_batch_vehicles.txt&quot;, v_ids)
+val _ = write_clients_to_file(output_path_batch_model_param_clients(tok), cs)
+val _ = write_vehicles_to_file(output_path_batch_model_param_vehicles(tok), v_ids)
 in
 ()
 end;
@@ -7756,7 +7991,7 @@ end;
                     </text>
                 </time>
                 <code id='ID1874026769c'>
-                    <posattr x='-1067.000000' y='-463.000000'/>
+                    <posattr x='-1066.000000' y='-463.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
@@ -7764,24 +7999,24 @@ end;
                         input(str)
 action
 let
-  fun read_all_tokens file =
-    case TextIO.inputLine file of
-      NONE =&gt; []
-    | SOME line =&gt;
-        let
-          val input_stream = TextIO.openString line
-          val token = VEHICLE_ROUTE&apos;timed.input_ms input_stream
-          val _ = TextIO.closeIn input_stream
-        in
-          token ++ read_all_tokens file
-        end
-
-  val infile = TextIO.openIn (base_model_path ^ str)
-  val data = read_all_tokens infile
-  val _ = TextIO.closeIn infile
+fun read_all_tokens file =
+case TextIO.inputLine file of
+NONE =&gt; []
+| SOME line =&gt;
+let
+val input_stream = TextIO.openString line
+val token = VEHICLE_ROUTE&apos;timed.input_ms input_stream
+val _ = TextIO.closeIn input_stream
 in
-  batch_routes := data;
-  ()
+token ++ read_all_tokens file
+end
+
+val infile = TextIO.openIn (base_model_path ^ str)
+val data = read_all_tokens infile
+val _ = TextIO.closeIn infile
+in
+batch_routes := data;
+()
 end;
                     </text>
                 </code>

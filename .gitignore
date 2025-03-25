@@ -2,3 +2,4 @@
 **/batch_routes_day_*.txt
 .idea
 __pycache__
+simulate/model/*
