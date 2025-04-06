@@ -1715,13 +1715,15 @@
                 <ellipse w='178.000000' h='53.000000'/>
                 <token x='-1.000000' y='-6.000000'>
                     <text>
-                        1
+                        3
                     </text>
                 </token>
                 <marking x='-119.000000' y='-98.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`&quot;v1&quot;@1058653+++
+1`&quot;v2&quot;@1058475+++
+1`&quot;v3&quot;@1058709
                     </text>
                 </marking>
                 <type id='ID5465634807a'>
@@ -1760,7 +1762,8 @@
                 <marking x='-162.000000' y='2.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`&quot;c3&quot;@21602+++
+1`&quot;c5&quot;@21609
                     </text>
                 </marking>
                 <type id='ID5465654679a'>
@@ -1791,7 +1794,7 @@
                     ServedClient
                 </text>
                 <ellipse w='117.000000' h='55.000000'/>
-                <token x='11.000000' y='-7.000000'>
+                <token x='12.000000' y='-7.000000'>
                     <text>
                         1
                     </text>
@@ -1799,7 +1802,7 @@
                 <marking x='482.000000' y='-87.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`&quot;c4&quot;@1058581
                     </text>
                 </marking>
                 <type id='ID5465700161a'>
@@ -1816,7 +1819,8 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </initmark>
             </place>
             <place id='ID6515452632'>
@@ -1836,7 +1840,7 @@
                 <marking x='-380.000000' y='-122.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[]@0
+                        1`[&quot;v3&quot;,&quot;v2&quot;,&quot;v1&quot;]@1036800
                     </text>
                 </marking>
                 <type id='ID6515452632a'>
@@ -1867,7 +1871,7 @@
                     AvailableClients
                 </text>
                 <ellipse w='143.000000' h='59.000000'/>
-                <token x='62.000000' y='-8.000000'>
+                <token x='63.000000' y='-8.000000'>
                     <text>
                         1
                     </text>
@@ -1875,7 +1879,7 @@
                 <marking x='-47.000000' y='77.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[]@0
+                        1`[&quot;c6&quot;,&quot;c5&quot;,&quot;c1&quot;,&quot;c2&quot;,&quot;c3&quot;,&quot;c4&quot;]@1036800
                     </text>
                 </marking>
                 <type id='ID6517414667a'>
@@ -1931,7 +1935,8 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </initmark>
             </place>
             <place id='ID7718123031'>
@@ -1951,7 +1956,7 @@
                 <marking x='-316.000000' y='-128.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[]
+                        1`[{id=&quot;c6&quot;,cap=0},{id=&quot;c5&quot;,cap=0},{id=&quot;c1&quot;,cap=0},{id=&quot;c2&quot;,cap=0},{id=&quot;c3&quot;,cap=0},{id=&quot;c4&quot;,cap=0},{id=&quot;c1&quot;,cap=0}]
                     </text>
                 </marking>
                 <type id='ID7718123031a'>
@@ -2065,7 +2070,7 @@
                         3
                     </text>
                 </token>
-                <marking x='9.000000' y='-228.000000' hidden='false'>
+                <marking x='10.000000' y='-228.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
                         empty
@@ -2085,7 +2090,8 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </initmark>
             </place>
             <place id='ID8880957026'>
@@ -2105,7 +2111,7 @@
                 <marking x='-1553.000000' y='-231.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[]
+                        1`[{from=&quot;c5&quot;,to=&quot;c3&quot;,e_time=46,e_dist=381},{from=&quot;c3&quot;,to=&quot;c1&quot;,e_time=6,e_dist=1610},{from=&quot;depot&quot;,to=&quot;c2&quot;,e_time=33,e_dist=1971},{from=&quot;c4&quot;,to=&quot;c5&quot;,e_time=94,e_dist=1548},{from=&quot;unload&quot;,to=&quot;c1&quot;,e_time=90,e_dist=578},{from=&quot;depot&quot;,to=&quot;c3&quot;,e_time=43,e_dist=2172},{from=&quot;c3&quot;,to=&quot;unload&quot;,e_time=26,e_dist=3213},{from=&quot;c4&quot;,to=&quot;depot&quot;,e_time=72,e_dist=3514},{from=&quot;c1&quot;,to=&quot;unload&quot;,e_time=60,e_dist=3461},{from=&quot;unload&quot;,to=&quot;c6&quot;,e_time=96,e_dist=383},{from=&quot;c6&quot;,to=&quot;c4&quot;,e_time=47,e_dist=1923},{from=&quot;c2&quot;,to=&quot;c5&quot;,e_time=56,e_dist=2870},{from=&quot;unload&quot;,to=&quot;c3&quot;,e_time=49,e_dist=1405},{from=&quot;c2&quot;,to=&quot;depot&quot;,e_time=50,e_dist=654},{from=&quot;unload&quot;,to=&quot;c4&quot;,e_time=34,e_dist=559},{from=&quot;depot&quot;,to=&quot;unload&quot;,e_time=39,e_dist=279},{from=&quot;c2&quot;,to=&quot;c6&quot;,e_time=89,e_dist=2494},{from=&quot;depot&quot;,to=&quot;c5&quot;,e_time=12,e_dist=763},{from=&quot;c3&quot;,to=&quot;depot&quot;,e_time=53,e_dist=2570},{from=&quot;c6&quot;,to=&quot;c2&quot;,e_time=5,e_dist=575},{from=&quot;c2&quot;,to=&quot;c1&quot;,e_time=75,e_dist=1075},{from=&quot;c1&quot;,to=&quot;c6&quot;,e_time=26,e_dist=1817},{from=&quot;c1&quot;,to=&quot;c5&quot;,e_time=10,e_dist=1092},{from=&quot;c5&quot;,to=&quot;c6&quot;,e_time=64,e_dist=1723},{from=&quot;c2&quot;,to=&quot;c3&quot;,e_time=83,e_dist=2200},{from=&quot;c3&quot;,to=&quot;c2&quot;,e_time=34,e_dist=1296},{from=&quot;c3&quot;,to=&quot;c4&quot;,e_time=9,e_dist=2376},{from=&quot;c6&quot;,to=&quot;c5&quot;,e_time=27,e_dist=498},{from=&quot;c4&quot;,to=&quot;c2&quot;,e_time=57,e_dist=2967},{from=&quot;c5&quot;,to=&quot;c2&quot;,e_time=20,e_dist=3418},{from=&quot;c1&quot;,to=&quot;c2&quot;,e_time=26,e_dist=848},{from=&quot;c6&quot;,to=&quot;unload&quot;,e_time=80,e_dist=245},{from=&quot;c5&quot;,to=&quot;c1&quot;,e_time=80,e_dist=1154},{from=&quot;c6&quot;,to=&quot;depot&quot;,e_time=85,e_dist=1768},{from=&quot;c4&quot;,to=&quot;c1&quot;,e_time=14,e_dist=2297},{from=&quot;c5&quot;,to=&quot;depot&quot;,e_time=8,e_dist=736},{from=&quot;unload&quot;,to=&quot;c5&quot;,e_time=4,e_dist=1296},{from=&quot;c4&quot;,to=&quot;c3&quot;,e_time=84,e_dist=829},{from=&quot;c6&quot;,to=&quot;c1&quot;,e_time=46,e_dist=2010},{from=&quot;unload&quot;,to=&quot;depot&quot;,e_time=100,e_dist=3390},{from=&quot;c2&quot;,to=&quot;unload&quot;,e_time=96,e_dist=113},{from=&quot;c5&quot;,to=&quot;c4&quot;,e_time=3,e_dist=3536},{from=&quot;depot&quot;,to=&quot;c6&quot;,e_time=85,e_dist=2936},{from=&quot;depot&quot;,to=&quot;c4&quot;,e_time=84,e_dist=312},{from=&quot;c1&quot;,to=&quot;c3&quot;,e_time=40,e_dist=3359},{from=&quot;c4&quot;,to=&quot;unload&quot;,e_time=3,e_dist=2863},{from=&quot;c2&quot;,to=&quot;c4&quot;,e_time=81,e_dist=3071},{from=&quot;c3&quot;,to=&quot;c5&quot;,e_time=2,e_dist=190},{from=&quot;c1&quot;,to=&quot;depot&quot;,e_time=93,e_dist=2948},{from=&quot;depot&quot;,to=&quot;c1&quot;,e_time=74,e_dist=3375},{from=&quot;c4&quot;,to=&quot;c6&quot;,e_time=28,e_dist=2799},{from=&quot;c3&quot;,to=&quot;c6&quot;,e_time=83,e_dist=3427},{from=&quot;c5&quot;,to=&quot;unload&quot;,e_time=30,e_dist=3432},{from=&quot;c1&quot;,to=&quot;c4&quot;,e_time=54,e_dist=2804},{from=&quot;unload&quot;,to=&quot;c2&quot;,e_time=21,e_dist=2264},{from=&quot;c6&quot;,to=&quot;c3&quot;,e_time=50,e_dist=733}]
                     </text>
                 </marking>
                 <type id='ID8880957026a'>
@@ -2161,7 +2167,8 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </initmark>
             </place>
             <place id='ID9707431768'>
@@ -2178,7 +2185,7 @@
                         2
                     </text>
                 </token>
-                <marking x='-114.000000' y='131.000000' hidden='false'>
+                <marking x='-113.000000' y='131.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
                         empty
@@ -2198,7 +2205,8 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </initmark>
             </place>
             <place id='ID0158517211'>
@@ -2235,7 +2243,8 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </initmark>
             </place>
             <place id='ID2851343993'>
@@ -2255,7 +2264,7 @@
                 <marking x='-35.000000' y='11.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`{day=13,v_ids=[]}
                     </text>
                 </marking>
                 <type id='ID2851343993a'>
@@ -2272,7 +2281,8 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </initmark>
             </place>
             <trans id='ID6515421684'>
@@ -2289,7 +2299,8 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </cond>
                 <time id='ID6515421684b'>
                     <posattr x='-898.000000' y='893.000000'/>
@@ -2305,7 +2316,8 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </code>
                 <priority id='ID6515421684d'>
                     <posattr x='-969.000000' y='824.000000'/>
@@ -2331,7 +2343,8 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </cond>
                 <time id='ID7718269196b'>
                     <posattr x='126.000000' y='1028.000000'/>
@@ -2347,7 +2360,8 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </code>
                 <priority id='ID7718269196d'>
                     <posattr x='0.000000' y='948.000000'/>
@@ -2373,21 +2387,24 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </cond>
                 <time id='ID8514692143b'>
                     <posattr x='197.000000' y='665.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </time>
                 <code id='ID8514692143c'>
                     <posattr x='197.000000' y='612.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </code>
                 <priority id='ID8514692143d'>
                     <posattr x='122.000000' y='612.000000'/>
@@ -2413,28 +2430,32 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </cond>
                 <time id='ID8620130045b'>
                     <posattr x='233.000000' y='305.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </time>
                 <code id='ID8620130045c'>
                     <posattr x='233.000000' y='226.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </code>
                 <priority id='ID8620130045d'>
                     <posattr x='80.000000' y='226.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </priority>
                 <subst portsock='(ID8621705314,ID8620268312)' subpage='ID8620130072'>
                     <subpageinfo id='ID8620130045e' name='init_client_states'>
@@ -2471,14 +2492,16 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </time>
                 <code id='ID8930017427c'>
                     <posattr x='-260.000000' y='387.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </code>
                 <priority id='ID8930017427d'>
                     <posattr x='-355.000000' y='387.000000'/>
@@ -2504,28 +2527,32 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </cond>
                 <time id='ID9001986318b'>
                     <posattr x='-510.000000' y='671.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </time>
                 <code id='ID9001986318c'>
                     <posattr x='-510.000000' y='606.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </code>
                 <priority id='ID9001986318d'>
                     <posattr x='-640.000000' y='606.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </priority>
                 <subst portsock='(ID9010164700,ID7584366169)(ID9010528729,ID8880957026)(ID9010260017,ID5465654679)(ID2712570609,ID5465634807)(ID9051363807,ID5465700161)(ID9088316944,ID7718123031)(ID9545783924,ID8929312687)(ID9038416276,ID9707431768)(ID2713174151,ID2851343993)' subpage='ID9001986598'>
                     <subpageinfo id='ID9001986318e' name='execute_route'>
@@ -2553,28 +2580,32 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </cond>
                 <time id='ID9703727503b'>
                     <posattr x='-1068.000000' y='305.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </time>
                 <code id='ID9703727503c'>
                     <posattr x='-1068.000000' y='226.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </code>
                 <priority id='ID9703727503d'>
                     <posattr x='-1232.000000' y='226.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </priority>
                 <subst portsock='(ID9706329045,ID9707431768)(ID9707124783,ID5465654679)(ID9705020531,ID5465634807)(ID9908887787,ID8880957026)' subpage='ID9703727572'>
                     <subpageinfo id='ID9703727503e' name='dynamic_request'>
@@ -2602,28 +2633,32 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </cond>
                 <time id='ID0147743021b'>
                     <posattr x='-855.000000' y='590.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </time>
                 <code id='ID0147743021c'>
                     <posattr x='-855.000000' y='535.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </code>
                 <priority id='ID0147743021d'>
                     <posattr x='-913.000000' y='535.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </priority>
                 <subst portsock='(ID0148192059,ID0158517211)' subpage='ID0147743042'>
                     <subpageinfo id='ID0147743021e' name='init_map_states'>
@@ -2651,21 +2686,24 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </cond>
                 <time id='ID0158636019b'>
                     <posattr x='-996.000000' y='496.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </time>
                 <code id='ID0158636019c'>
                     <posattr x='-996.000000' y='441.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </code>
                 <priority id='ID0158636019d'>
                     <posattr x='-1082.000000' y='441.000000'/>
@@ -2691,28 +2729,32 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </cond>
                 <time id='ID0520935700b'>
                     <posattr x='278.000000' y='1070.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </time>
                 <code id='ID0520935700c'>
                     <posattr x='278.000000' y='1007.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </code>
                 <priority id='ID0520935700d'>
                     <posattr x='154.000000' y='1007.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </priority>
                 <subst portsock='(ID0521024349,ID7718248825)' subpage='ID0520935789'>
                     <subpageinfo id='ID0520935700e' name='init_clients'>
@@ -2740,28 +2782,32 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </cond>
                 <time id='ID0521874254b'>
                     <posattr x='-1099.000000' y='1026.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </time>
                 <code id='ID0521874254c'>
                     <posattr x='-1099.000000' y='965.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </code>
                 <priority id='ID0521874254d'>
                     <posattr x='-1202.000000' y='965.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </priority>
                 <subst portsock='(ID0521930958,ID7720335414)' subpage='ID0521874345'>
                     <subpageinfo id='ID0521874254e' name='init_vehicles'>
@@ -2807,14 +2853,16 @@
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </code>
                 <priority id='ID1868901351d'>
                     <posattr x='-652.000000' y='961.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
                 </priority>
                 <subst portsock='(ID1869916105,ID6515452632)(ID1869888710,ID6517414667)(ID1875869072,ID7584366169)(ID2729361458,ID2851343993)' subpage='ID1868901745'>
                     <subpageinfo id='ID1868901351e' name='batch_routes'>
@@ -3529,7 +3577,7 @@ else empty
                 </annot>
                 <text>
                 </text>
-                <bendpoint id='ID2904887287' serial='1'>
+                <bendpoint id='ID3260275343' serial='1'>
                     <posattr x='-955.000000' y='477'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
@@ -3919,8 +3967,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
                 <port id='ID9010164700e' type='In'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -3967,8 +4014,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
                 <port id='ID9010260017e' type='I/O'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -4014,8 +4060,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
                 <port id='ID9010528729e' type='In'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -4061,8 +4106,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
             </place>
             <place id='ID9038416276'>
@@ -4099,8 +4143,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
                 <port id='ID9038416276e' type='I/O'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -4147,8 +4190,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
             </place>
             <place id='ID9051363807'>
@@ -4185,8 +4227,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
                 <port id='ID9051363807e' type='Out'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -4232,8 +4273,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
                 <port id='ID9088316944e' type='I/O'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -4279,8 +4319,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
                 <port id='ID9545783924e' type='Out'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -4328,8 +4367,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
                 <port id='ID2712570609e' type='I/O'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -4375,8 +4413,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
                 <port id='ID2713174151e' type='I/O'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -4461,8 +4498,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
             </place>
             <place id='ID2851896789'>
@@ -4500,8 +4536,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
             </place>
             <place id='ID2905831256'>
@@ -4566,8 +4601,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID9016350665c'>
                     <posattr x='20.000000' y='-64.000000'/>
@@ -4612,16 +4646,14 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </cond>
                 <time id='ID9038478589b'>
                     <posattr x='290.000000' y='-229.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID9038478589c'>
                     <posattr x='1167.000000' y='-191.000000'/>
@@ -4681,16 +4713,14 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID9546306232c'>
                     <posattr x='-336.000000' y='-417.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </code>
                 <priority id='ID9546306232d'>
                     <posattr x='-472.000000' y='-417.000000'/>
@@ -4725,8 +4755,7 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID2713429354c'>
                     <posattr x='977.000000' y='362.000000'/>
@@ -4750,8 +4779,7 @@ v_ids = List.filter (fn v_id =&gt; v_id &lt;&gt; (#id v)) (#v_ids mm_batch)}
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </priority>
             </trans>
             <trans id='ID2831142727'>
@@ -4777,8 +4805,7 @@ v_ids = List.filter (fn v_id =&gt; v_id &lt;&gt; (#id v)) (#v_ids mm_batch)}
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID2831142727c'>
                     <posattr x='1000.000000' y='18.000000'/>
@@ -4808,8 +4835,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </priority>
             </trans>
             <arc id='ID9016362002' orientation='PtoT' order='1'>
@@ -5520,8 +5546,7 @@ end;
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID9703843817c'>
                     <posattr x='-16.000000' y='-89.000000'/>
@@ -5563,24 +5588,21 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </cond>
                 <time id='ID9705088862b'>
                     <posattr x='-442.000000' y='245.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID9705088862c'>
                     <posattr x='-442.000000' y='188.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </code>
                 <priority id='ID9705088862d'>
                     <posattr x='-575.000000' y='188.000000'/>
@@ -5606,24 +5628,21 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </cond>
                 <time id='ID9706526219b'>
                     <posattr x='-430.000000' y='-176.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID9706526219c'>
                     <posattr x='-430.000000' y='-231.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </code>
                 <priority id='ID9706526219d'>
                     <posattr x='-587.000000' y='-231.000000'/>
@@ -5658,24 +5677,21 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID0037588218c'>
                     <posattr x='-755.000000' y='82.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </code>
                 <priority id='ID0037588218d'>
                     <posattr x='-813.000000' y='82.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </priority>
             </trans>
             <trans id='ID0037592714'>
@@ -5701,24 +5717,21 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </time>
                 <code id='ID0037592714c'>
                     <posattr x='-755.000000' y='-91.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </code>
                 <priority id='ID0037592714d'>
                     <posattr x='-813.000000' y='-91.000000'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </priority>
             </trans>
             <place id='ID9705020531'>
@@ -5757,8 +5770,7 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
                 <port id='ID9705020531e' type='I/O'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -5843,8 +5855,7 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
                 <port id='ID9706329045e' type='I/O'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -5930,8 +5941,7 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
                 <port id='ID9707124783e' type='In'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -5977,8 +5987,7 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
             </place>
             <place id='ID9908887787'>
@@ -6015,8 +6024,7 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
                 <port id='ID9908887787e' type='I/O'>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -6062,8 +6070,7 @@ end
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
                     <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
+                    <text tool='CPN Tools' version='4.0.1'/>
                 </initmark>
             </place>
             <place id='ID0037556999'>
@@ -7178,7 +7185,7 @@ end;
                 <marking x='-102.000000' y='-34.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`3
+                        empty
                     </text>
                 </marking>
                 <type id='ID1869157219a'>
@@ -7216,7 +7223,7 @@ end;
                 <marking x='0.000000' y='21.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`4@259200
+                        1`14@1123200
                     </text>
                 </marking>
                 <type id='ID1869188355a'>
@@ -7255,7 +7262,7 @@ end;
                 <marking x='-218.000000' y='52.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[&quot;c1&quot;,&quot;c3&quot;,&quot;c4&quot;,&quot;c5&quot;,&quot;c2&quot;,&quot;c6&quot;]@86400
+                        1`[&quot;c6&quot;,&quot;c5&quot;,&quot;c1&quot;,&quot;c2&quot;,&quot;c3&quot;,&quot;c4&quot;]@1036800
                     </text>
                 </marking>
                 <type id='ID1869888710a'>
@@ -7302,7 +7309,7 @@ end;
                 <marking x='-194.000000' y='8.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`[&quot;v3&quot;,&quot;v2&quot;,&quot;v1&quot;]@86400
+                        1`[&quot;v3&quot;,&quot;v2&quot;,&quot;v1&quot;]@1036800
                     </text>
                 </marking>
                 <type id='ID1869916105a'>
@@ -7346,7 +7353,7 @@ end;
                         1
                     </text>
                 </token>
-                <marking x='167.000000' y='-1.000000' hidden='false'>
+                <marking x='169.000000' y='-1.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
                         empty
@@ -7422,7 +7429,7 @@ end;
                         1
                     </text>
                 </token>
-                <marking x='213.000000' y='66.000000' hidden='false'>
+                <marking x='215.000000' y='66.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
                         empty
@@ -7498,7 +7505,7 @@ end;
                         1
                     </text>
                 </token>
-                <marking x='-201.000000' y='82.000000' hidden='false'>
+                <marking x='-199.000000' y='82.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
                         empty
@@ -7536,7 +7543,7 @@ end;
                         3
                     </text>
                 </token>
-                <marking x='-385.000000' y='-46.000000' hidden='false'>
+                <marking x='-383.000000' y='-46.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
                         empty
@@ -7586,7 +7593,7 @@ end;
                 <marking x='-9.000000' y='-55.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        1`3
+                        empty
                     </text>
                 </marking>
                 <type id='ID1902742473a'>
@@ -7663,7 +7670,7 @@ end;
                 <marking x='-110.000000' y='-66.000000' hidden='false'>
                     <snap snap_id='0' anchor.horizontal='0' anchor.vertical='0'/>
                     <text>
-                        empty
+                        1`{day=13,v_ids=[]}
                     </text>
                 </marking>
                 <type id='ID2729361458a'>
@@ -7914,57 +7921,6 @@ receive(&quot;ConBatch&quot;, stringDecode);
                     </text>
                 </priority>
             </trans>
-            <trans id='ID1871491496'>
-                <posattr x='-933.000000' y='49.000000'/>
-                <fillattr colour='White' pattern='Solid' filled='false'/>
-                <lineattr colour='Black' thick='1' type='Solid'/>
-                <textattr colour='Black' bold='false'/>
-                <text>
-                    WriteInput
-                </text>
-                <box w='107.000000' h='30.000000'/>
-                <cond id='ID1871491496a'>
-                    <posattr x='-981.000000' y='72.000000'/>
-                    <fillattr colour='White' pattern='Solid' filled='false'/>
-                    <lineattr colour='Black' thick='1' type='Solid'/>
-                    <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
-                </cond>
-                <time id='ID1871491496b'>
-                    <posattr x='-887.000000' y='72.000000'/>
-                    <fillattr colour='White' pattern='Solid' filled='false'/>
-                    <lineattr colour='Black' thick='1' type='Solid'/>
-                    <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
-                </time>
-                <code id='ID1871491496c'>
-                    <posattr x='-732.000000' y='187.000000'/>
-                    <fillattr colour='White' pattern='Solid' filled='false'/>
-                    <lineattr colour='Black' thick='1' type='Solid'/>
-                    <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                        input(cs, v_ids, tok);
-output();
-action
-let
-val _ = write_clients_to_file(output_path_batch_model_param_clients(tok), cs)
-val _ = write_vehicles_to_file(output_path_batch_model_param_vehicles(tok), v_ids)
-in
-()
-end;
-                    </text>
-                </code>
-                <priority id='ID1871491496d'>
-                    <posattr x='-981.000000' y='28.000000'/>
-                    <fillattr colour='White' pattern='Solid' filled='false'/>
-                    <lineattr colour='Black' thick='1' type='Solid'/>
-                    <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                    </text>
-                </priority>
-            </trans>
             <trans id='ID1874026769'>
                 <posattr x='-765.000000' y='-383.000000'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -8116,6 +8072,57 @@ closeConnection(&quot;ConBatch&quot;);
                     </text>
                 </priority>
             </trans>
+            <trans id='ID3260031153'>
+                <posattr x='-919.000000' y='79.000000'/>
+                <fillattr colour='White' pattern='Solid' filled='false'/>
+                <lineattr colour='Black' thick='1' type='Solid'/>
+                <textattr colour='Black' bold='false'/>
+                <text>
+                    WriteInput
+                </text>
+                <box w='105.000000' h='38.000000'/>
+                <cond id='ID3260031153a'>
+                    <posattr x='-966.000000' y='106.000000'/>
+                    <fillattr colour='White' pattern='Solid' filled='false'/>
+                    <lineattr colour='Black' thick='1' type='Solid'/>
+                    <textattr colour='Black' bold='false'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
+                </cond>
+                <time id='ID3260031153b'>
+                    <posattr x='-873.000000' y='106.000000'/>
+                    <fillattr colour='White' pattern='Solid' filled='false'/>
+                    <lineattr colour='Black' thick='1' type='Solid'/>
+                    <textattr colour='Black' bold='false'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
+                </time>
+                <code id='ID3260031153c'>
+                    <posattr x='-537.000000' y='148.000000'/>
+                    <fillattr colour='White' pattern='Solid' filled='false'/>
+                    <lineattr colour='Black' thick='1' type='Solid'/>
+                    <textattr colour='Black' bold='false'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                        input(cs, v_ids, tok);
+output();
+action
+let
+val _ = write_clients_to_file(output_path_batch_model_param_clients(tok), cs)
+val _ = write_vehicles_to_file(output_path_batch_model_param_vehicles(tok), v_ids)
+in
+()
+end;
+                    </text>
+                </code>
+                <priority id='ID3260031153d'>
+                    <posattr x='-966.000000' y='52.000000'/>
+                    <fillattr colour='White' pattern='Solid' filled='false'/>
+                    <lineattr colour='Black' thick='1' type='Solid'/>
+                    <textattr colour='Black' bold='false'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                    </text>
+                </priority>
+            </trans>
             <arc id='ID1869341544' orientation='TtoP' order='1'>
                 <posattr x='0' y='0'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -8256,66 +8263,6 @@ closeConnection(&quot;ConBatch&quot;);
                 <text>
                 </text>
             </arc>
-            <arc id='ID1872018464' orientation='BOTHDIR' order='1'>
-                <posattr x='0' y='0'/>
-                <fillattr colour='White' pattern='Solid' filled='false'/>
-                <lineattr colour='Black' thick='1' type='Solid'/>
-                <textattr colour='Black' bold='false'/>
-                <arrowattr headsize='1' currentcyckle='2'/>
-                <transend idref='ID1871491496'/>
-                <placeend idref='ID1869888710'/>
-                <annot id='ID1872018464a'>
-                    <posattr x='-1056.000000' y='15.000000'/>
-                    <fillattr colour='White' pattern='Solid' filled='false'/>
-                    <lineattr colour='Black' thick='1' type='Solid'/>
-                    <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                        cs
-                    </text>
-                </annot>
-                <text>
-                </text>
-            </arc>
-            <arc id='ID1872025999' orientation='BOTHDIR' order='1'>
-                <posattr x='0' y='0'/>
-                <fillattr colour='White' pattern='Solid' filled='false'/>
-                <lineattr colour='Black' thick='1' type='Solid'/>
-                <textattr colour='Black' bold='false'/>
-                <arrowattr headsize='1' currentcyckle='2'/>
-                <transend idref='ID1871491496'/>
-                <placeend idref='ID1869916105'/>
-                <annot id='ID1872025999a'>
-                    <posattr x='-1029.000000' y='-28.000000'/>
-                    <fillattr colour='White' pattern='Solid' filled='false'/>
-                    <lineattr colour='Black' thick='1' type='Solid'/>
-                    <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                        v_ids
-                    </text>
-                </annot>
-                <text>
-                </text>
-            </arc>
-            <arc id='ID1872125567' orientation='TtoP' order='1'>
-                <posattr x='0' y='0'/>
-                <fillattr colour='White' pattern='Solid' filled='false'/>
-                <lineattr colour='Black' thick='1' type='Solid'/>
-                <textattr colour='Black' bold='false'/>
-                <arrowattr headsize='1' currentcyckle='2'/>
-                <transend idref='ID1871491496'/>
-                <placeend idref='ID1872037499'/>
-                <annot id='ID1872125567a'>
-                    <posattr x='-814.000000' y='66.000000'/>
-                    <fillattr colour='White' pattern='Solid' filled='false'/>
-                    <lineattr colour='Black' thick='1' type='Solid'/>
-                    <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                        1`()
-                    </text>
-                </annot>
-                <text>
-                </text>
-            </arc>
             <arc id='ID1872128478' orientation='PtoT' order='1'>
                 <posattr x='0' y='0'/>
                 <fillattr colour='White' pattern='Solid' filled='false'/>
@@ -8411,26 +8358,6 @@ closeConnection(&quot;ConBatch&quot;);
                     <textattr colour='Black' bold='false'/>
                     <text tool='CPN Tools' version='4.0.1'>
                         1`()
-                    </text>
-                </annot>
-                <text>
-                </text>
-            </arc>
-            <arc id='ID1874989195' orientation='PtoT' order='1'>
-                <posattr x='0' y='0'/>
-                <fillattr colour='White' pattern='Solid' filled='false'/>
-                <lineattr colour='Black' thick='1' type='Solid'/>
-                <textattr colour='Black' bold='false'/>
-                <arrowattr headsize='1' currentcyckle='2'/>
-                <transend idref='ID1871491496'/>
-                <placeend idref='ID1869157219'/>
-                <annot id='ID1874989195a'>
-                    <posattr x='-873.000000' y='15.000000'/>
-                    <fillattr colour='White' pattern='Solid' filled='false'/>
-                    <lineattr colour='Black' thick='1' type='Solid'/>
-                    <textattr colour='Black' bold='false'/>
-                    <text tool='CPN Tools' version='4.0.1'>
-                        tok
                     </text>
                 </annot>
                 <text>
@@ -8631,6 +8558,86 @@ closeConnection(&quot;ConBatch&quot;);
                     <textattr colour='Black' bold='false'/>
                     <text tool='CPN Tools' version='4.0.1'>
                         1`1
+                    </text>
+                </annot>
+                <text>
+                </text>
+            </arc>
+            <arc id='ID3260052717' orientation='PtoT' order='1'>
+                <posattr x='0' y='0'/>
+                <fillattr colour='White' pattern='Solid' filled='false'/>
+                <lineattr colour='Black' thick='1' type='Solid'/>
+                <textattr colour='Black' bold='false'/>
+                <arrowattr headsize='1' currentcyckle='2'/>
+                <transend idref='ID3260031153'/>
+                <placeend idref='ID1869157219'/>
+                <annot id='ID3260052717a'>
+                    <posattr x='-885.000000' y='37.000000'/>
+                    <fillattr colour='White' pattern='Solid' filled='false'/>
+                    <lineattr colour='Black' thick='1' type='Solid'/>
+                    <textattr colour='Black' bold='false'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                        tok
+                    </text>
+                </annot>
+                <text>
+                </text>
+            </arc>
+            <arc id='ID3260086404' orientation='TtoP' order='1'>
+                <posattr x='0' y='0'/>
+                <fillattr colour='White' pattern='Solid' filled='false'/>
+                <lineattr colour='Black' thick='1' type='Solid'/>
+                <textattr colour='Black' bold='false'/>
+                <arrowattr headsize='1' currentcyckle='2'/>
+                <transend idref='ID3260031153'/>
+                <placeend idref='ID1872037499'/>
+                <annot id='ID3260086404a'>
+                    <posattr x='-774.000000' y='76.000000'/>
+                    <fillattr colour='White' pattern='Solid' filled='false'/>
+                    <lineattr colour='Black' thick='1' type='Solid'/>
+                    <textattr colour='Black' bold='false'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                        1`()
+                    </text>
+                </annot>
+                <text>
+                </text>
+            </arc>
+            <arc id='ID3260137755' orientation='BOTHDIR' order='1'>
+                <posattr x='0' y='0'/>
+                <fillattr colour='White' pattern='Solid' filled='false'/>
+                <lineattr colour='Black' thick='1' type='Solid'/>
+                <textattr colour='Black' bold='false'/>
+                <arrowattr headsize='1' currentcyckle='2'/>
+                <transend idref='ID3260031153'/>
+                <placeend idref='ID1869888710'/>
+                <annot id='ID3260137755a'>
+                    <posattr x='-1037.000000' y='56.000000'/>
+                    <fillattr colour='White' pattern='Solid' filled='false'/>
+                    <lineattr colour='Black' thick='1' type='Solid'/>
+                    <textattr colour='Black' bold='false'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                        cs
+                    </text>
+                </annot>
+                <text>
+                </text>
+            </arc>
+            <arc id='ID3260174070' orientation='BOTHDIR' order='1'>
+                <posattr x='0' y='0'/>
+                <fillattr colour='White' pattern='Solid' filled='false'/>
+                <lineattr colour='Black' thick='1' type='Solid'/>
+                <textattr colour='Black' bold='false'/>
+                <arrowattr headsize='1' currentcyckle='2'/>
+                <transend idref='ID3260031153'/>
+                <placeend idref='ID1869916105'/>
+                <annot id='ID3260174070a'>
+                    <posattr x='-1025.000000' y='7.000000'/>
+                    <fillattr colour='White' pattern='Solid' filled='false'/>
+                    <lineattr colour='Black' thick='1' type='Solid'/>
+                    <textattr colour='Black' bold='false'/>
+                    <text tool='CPN Tools' version='4.0.1'>
+                        v_ids
                     </text>
                 </annot>
                 <text>
@@ -9033,7 +9040,7 @@ end
                 <option name='Logging' value='true'>
                 </option>
             </monitor>
-            <monitor id='ID2717463599' name='Breakpoint monitor' type='1' typedescription='Breakpoint' disabled='false'>
+            <monitor id='ID2717463599' name='Breakpoint monitor' type='1' typedescription='Breakpoint' disabled='true'>
                 <node idref='ID1869179571' pageinstanceidref='ID1868901351ia'>
                 </node>
                 <node idref='ID0037592714' pageinstanceidref='ID9703727503ia'>
