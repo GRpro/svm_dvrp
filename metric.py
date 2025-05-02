@@ -2,12 +2,12 @@ import pandas as pd
 from statistics import mean, median, stdev
 import os
 
-day = 1
+period = 1
 # Load CSVs
-unloads_df = pd.read_csv(os.path.join('simulate', 'metric', f'metric_vehicle_unloads_day_{day}.csv'))
-routes_df = pd.read_csv(os.path.join('simulate', 'metric', f'metric_drive_routes_day_{day}.csv'))
-served_df = pd.read_csv(os.path.join('simulate', 'metric', f'metric_client_served_day_{day}.csv'))
-requests_df = pd.read_csv(os.path.join('simulate', 'metric', f'metric_client_requests_day_{day}.csv'))
+unloads_df = pd.read_csv(os.path.join('simulate', 'metric', f'metric_vehicle_unloads_{period}.csv'))
+routes_df = pd.read_csv(os.path.join('simulate', 'metric', f'metric_drive_routes_{period}.csv'))
+served_df = pd.read_csv(os.path.join('simulate', 'metric', f'metric_client_served_{period}.csv'))
+requests_df = pd.read_csv(os.path.join('simulate', 'metric', f'metric_client_requests_{period}.csv'))
 
 # === Metric 1: Total waste collected ===
 total_waste_collected = unloads_df['capacity'].sum()
