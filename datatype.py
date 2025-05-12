@@ -8,13 +8,17 @@ class Location:
     id: str
     leave_at: int
 
-    def as_cpn(self):
-        return f'{{id="{self.id}",leave_at={self.leave_at}}}'
-
     @classmethod
     def from_csv_field(cls, value: str):
         split = value.split('@')
         return cls(split[0], int(split[1]))
+
+    def as_cpn(self):
+        return f'{{id="{self.id}",leave_at={self.leave_at}}}'
+
+    def to_csv_field(self) -> str:
+        # Combine as id@leave_at
+        return f"{self.id}@{self.leave_at}"
 
 
 @dataclass
@@ -29,6 +33,10 @@ class Locations:
         # Remove brackets and split by comma
         stripped = value.strip()[1:-1]  # removes '[' and ']'
         return cls([Location.from_csv_field(c) for c in stripped.split(";") if c.strip()])
+
+    def to_csv_field(self) -> str:
+        # Join as [id@leave_at;id@leave_at]
+        return "[" + ";".join(loc.to_csv_field() for loc in self.locations) + "]"
 
 
 @dataclass
@@ -79,6 +87,43 @@ class VehicleRoutes:
 
         return cls(vehicle_routes)
 
+    def to_csv_fd(self, f):
+        writer = csv.DictWriter(
+            f,
+            fieldnames=["vehicle_id", "capacity", "distance_travelled", "current_location", "locations"]
+        )
+        writer.writeheader()
+        for vr in self.vehicle_routes:
+            writer.writerow({
+                "vehicle_id": vr.state.vehicle_id,
+                "capacity": vr.state.capacity,
+                "distance_travelled": vr.state.distance_travelled,
+                "current_location": vr.state.current_location.to_csv_field(),
+                "locations": vr.locations.to_csv_field()
+            })
+
+    def write_expected_vehicle_states(self, f):
+        writer = csv.DictWriter(f, fieldnames=["vehicle_id", "location", "event", "time"])
+        writer.writeheader()
+
+        # Collect all records across all vehicles
+        records = []
+        for vr in self.vehicle_routes:
+            all_locations = [vr.state.current_location] + vr.locations.locations
+            for loc in all_locations:
+                records.append({
+                    "vehicle_id": vr.state.vehicle_id,
+                    "location": loc.id,
+                    "event": "started_drive",
+                    "time": loc.leave_at
+                })
+
+        # Sort records by time
+        records.sort(key=lambda x: x["time"])
+
+        # Write sorted records
+        for record in records:
+            writer.writerow(record)
 
 @dataclass
 class ClientRequest:

@@ -10,6 +10,8 @@ def load_clients_from_csv(file_path):
                 clients.append(name)
     return clients
 
+load = 300 # dm3
+
 def generate_capacity_growth(locations_file, output_file, client_params, duration=7 * 86400):
     clients = load_clients_from_csv(locations_file)
 
@@ -27,7 +29,7 @@ def generate_capacity_growth(locations_file, output_file, client_params, duratio
 
             if time <= duration:
                 records.append({'id': c, 'cap': cap, 'time_s': time})
-                client_caps[c] = 1
+                client_caps[c] = load
                 client_times[c] += period
 
     records.sort(key=lambda x: x['time_s'])
