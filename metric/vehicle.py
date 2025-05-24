@@ -16,7 +16,7 @@ def compute(period):
     }).reset_index()
 
     # === Per-Vehicle Summary ===
-    print("=== PER-VEHICLE DISTANCE AND TIME METRICS ===")
+    print("\n=== PER-VEHICLE DISTANCE AND TIME METRICS ===")
     all_distances = []
     all_times = []
 

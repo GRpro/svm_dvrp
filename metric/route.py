@@ -82,7 +82,10 @@ def compute(period):
 
     # Wait time = finished_wait - service ready
     merged_waits['wait_time'] = merged_waits['time_end'] - merged_waits['time_start']
-    valid_waits = merged_waits[merged_waits['wait_time'] > 0]
+    valid_waits = merged_waits[
+        (merged_waits['wait_time'] > 0) &
+        (merged_waits['location'] != 'depot') # don't include wait when vehicle arrives earlier at depot as that's expected to happen
+        ]
     wait_times = valid_waits['wait_time'].tolist()
 
     print("\n=== VEHICLE EARLINESS (Wait After Service Completion) ===")

@@ -15,26 +15,25 @@ def compute(period):
     df = actual_df.sort_values(by=['vehicle_id', 'time']).reset_index(drop=True)
     segments = []
 
-    # === ACTUAL: Build actual timeline segments
+    # === ACTUAL segments
     for vehicle_id, group in df.groupby('vehicle_id'):
         events = group.reset_index(drop=True)
         for i in range(len(events) - 1):
-            e1 = events.iloc[i]
-            e2 = events.iloc[i + 1]
+            e1, e2 = events.iloc[i], events.iloc[i + 1]
             t1, t2 = int(e1['time']), int(e2['time'])
-            loc1 = e1['location']
+            loc1, loc2 = e1['location'], e2['location']
             evt1, evt2 = e1['event'], e2['event']
 
             state = None
-            if evt1 == 'serve' and evt2 == 'finished_wait' and loc1 == e2['location']:
+            if evt1 == 'serve' and evt2 == 'finished_wait' and loc1 == loc2:
                 state = 'waiting'
-            elif evt1 == 'unload' and evt2 == 'finished_wait' and loc1 == e2['location']:
+            elif evt1 == 'unload' and evt2 == 'finished_wait' and loc1 == loc2:
                 state = 'waiting'
-            elif evt1 == 'depot' and evt2 == 'finished_wait' and loc1 == e2['location']:
+            elif evt1 == 'depot' and evt2 == 'finished_wait' and loc1 == loc2:
                 state = 'depot'
-            elif evt1 == 'finished_drive' and evt2 == 'unload' and loc1 == e2['location']:
+            elif evt1 == 'finished_drive' and evt2 == 'unload' and loc1 == loc2:
                 state = 'unload'
-            elif evt1 == 'finished_drive' and evt2 == 'serve' and loc1 == e2['location']:
+            elif evt1 == 'finished_drive' and evt2 == 'serve' and loc1 == loc2:
                 state = 'serve'
             elif evt1 == 'finished_wait' and evt2 == 'finished_drive':
                 state = 'driving'
@@ -45,45 +44,48 @@ def compute(period):
                     'start': t1,
                     'end': t2,
                     'state': state,
-                    'location': loc1
+                    'location': loc1,
+                    'destination': loc2
                 })
 
     segments_df = pd.DataFrame(segments)
     segments_df = segments_df[segments_df['end'] > segments_df['start']].copy()
 
-    # === EXPECTED: Build expected driving bars using next start time
+    # === EXPECTED segments
     expected_df = expected_df[expected_df['event'] == 'started_drive'].copy()
     expected_df = expected_df.sort_values(by=['vehicle_id', 'time']).reset_index(drop=True)
 
     expected_segments = []
-
     for vehicle_id, group in expected_df.groupby('vehicle_id'):
         events = group.reset_index(drop=True)
         for i in range(len(events)):
-
+            start_time = events.loc[i, 'time']
+            start_loc = events.loc[i, 'location']
             if i + 1 < len(events):
-                start_time = events.loc[i, 'time']
-                start_loc = events.loc[i, 'location']
-                # Use time of next segment or fallback
                 end_time = events.loc[i + 1, 'time']
+                end_loc = events.loc[i + 1, 'location']
+            else:
+                end_time = start_time + 200
+                end_loc = "?"
 
-                expected_segments.append({
-                    'vehicle_id': vehicle_id + '_expected',
-                    'start': start_time,
-                    'end': end_time,
-                    'state': 'expected_driving',
-                    'location': start_loc
-                })
+            expected_segments.append({
+                'vehicle_id': vehicle_id + '_expected',
+                'start': start_time,
+                'end': end_time,
+                'state': 'expected_driving',
+                'location': start_loc,
+                'destination': end_loc
+            })
 
     expected_segments_df = pd.DataFrame(expected_segments)
 
-    # === Combine vehicle list for y-axis order
+    # === Y-axis order
     actual_vehicles = sorted(df['vehicle_id'].unique().tolist())
     full_y_range = []
     for v in actual_vehicles:
         full_y_range.extend([v + '_expected', v + '_actual'])
 
-    # === Global x-axis range
+    # === X-axis range
     all_times = pd.concat([df['time'], expected_df['time']])
     x_min, x_max = all_times.min(), all_times.max() + 300
 
@@ -91,16 +93,19 @@ def compute(period):
     fig = go.Figure()
 
     colors = {
-        "driving": "royalblue",
-        "waiting": "orange",
-        "unload": "green",
-        "depot": "purple",
-        "serve": "darkcyan",
-        "expected_driving": "lightgray"
+        "driving": "#1f77b4",
+        "waiting": "#ff7f0e",
+        "unload": "#2ca02c",
+        "depot": "#7f7f7f",
+        "serve": "#9467bd",
+        "expected_driving": "#d62728"
     }
 
-    # Plot actual
+    # === Add Bars: Actual
+    actual_legend = set()
     for _, row in segments_df.iterrows():
+        show_legend = row['state'] not in actual_legend
+        actual_legend.add(row['state'])
         fig.add_trace(go.Bar(
             x=[row['end'] - row['start']],
             y=[row['vehicle_id']],
@@ -111,14 +116,15 @@ def compute(period):
             hovertemplate=(
                 f"<b>Vehicle:</b> {row['vehicle_id'].replace('_actual','')}<br>"
                 f"State: {row['state']}<br>"
-                f"Location: {row['location']}<br>"
+                f"From: {row['location']} → {row['destination']}<br>"
                 f"Start: {row['start']}<br>End: {row['end']}<extra></extra>"
             ),
             legendgroup=row['state'],
-            showlegend=False
+            showlegend=show_legend
         ))
 
-    # Plot expected
+    # === Add Bars: Expected
+    expected_legend_added = False
     for _, row in expected_segments_df.iterrows():
         fig.add_trace(go.Bar(
             x=[row['end'] - row['start']],
@@ -130,21 +136,64 @@ def compute(period):
             hovertemplate=(
                 f"<b>Vehicle:</b> {row['vehicle_id'].replace('_expected','')}<br>"
                 f"State: expected_driving<br>"
-                f"Location: {row['location']}<br>"
+                f"From: {row['location']} → {row['destination']}<br>"
                 f"Start: {row['start']}<br>End: {row['end']}<extra></extra>"
             ),
             legendgroup='expected_driving',
-            showlegend=False
+            showlegend=not expected_legend_added
         ))
+        expected_legend_added = True
 
-    # === Layout
+    # === Add location labels below bars at contact points
+    def annotate_contact_points_below(df):
+        # map vehicle_id to numerical Y-axis value
+        y_pos_map = {v: i for i, v in enumerate(full_y_range[::-1])}
+        for _, group in df.groupby('vehicle_id'):
+            group = group.sort_values(by='start').reset_index(drop=True)
+            for i in range(1, len(group)):
+                prev = group.iloc[i - 1]
+                curr = group.iloc[i]
+                if prev['end'] == curr['start']:
+                    contact_x = curr['start']
+                    y_index = y_pos_map.get(curr['vehicle_id'], 0)
+                    fig.add_annotation(
+                        x=contact_x,
+                        y=y_index - 0.3,  # push below bar
+                        text=curr['location'],
+                        showarrow=False,
+                        textangle=45,
+                        font=dict(size=8, color='black'),
+                        xanchor='center',
+                        yanchor='top'
+                    )
+
+    annotate_contact_points_below(segments_df)
+    annotate_contact_points_below(expected_segments_df)
+
+    # === Ticks
+    tick_values = sorted(set(segments_df['start'])
+                         .union(segments_df['end'])
+                         .union(expected_segments_df['start'])
+                         .union(expected_segments_df['end']))
+
+    # === Final layout
     fig.update_layout(
         title="Vehicle State Timeline (Expected Under Actual)",
         xaxis_title="Logical Time (seconds)",
         yaxis_title="Vehicle",
-        yaxis=dict(categoryorder='array', categoryarray=full_y_range[::-1]),
+        yaxis=dict(
+            categoryorder='array',
+            categoryarray=full_y_range[::-1]
+        ),
         barmode='overlay',
-        xaxis=dict(type='linear', range=[x_min, x_max]),
+        xaxis=dict(
+            type='linear',
+            range=[x_min, x_max],
+            tickmode='array',
+            tickvals=tick_values,
+            tickangle=45,
+            tickfont=dict(size=8)
+        ),
         bargap=0.3,
         height=400 + 50 * len(full_y_range),
         legend_title="Vehicle State"
@@ -154,5 +203,4 @@ def compute(period):
 
 # Run it
 if __name__ == '__main__':
-    period = 1
-    compute(period)
+    compute(period=1)

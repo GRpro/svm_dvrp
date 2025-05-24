@@ -114,12 +114,6 @@ def compute(period):
         print(f"Max client: {max_vol_client} ({max_vol})")
         print(f"Min client: {min_vol_client} ({min_vol})")
 
-    total_waste_all = sum(total_waste_per_client.values())
-    print(f"\nTotal Waste Generated (dm³): {total_waste_all}")
-
-    print("\nPer-Client Total Waste (dm³):")
-    for client, waste in total_waste_per_client.items():
-        print(f"{client}: {waste}")
 
 
 if __name__ == '__main__':

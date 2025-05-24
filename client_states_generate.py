@@ -10,7 +10,7 @@ def load_clients_from_csv(file_path):
                 clients.append(name)
     return clients
 
-load = 300 # dm3
+load = 200 # dm3
 
 def generate_capacity_growth(locations_file, output_file, client_params, duration=7 * 86400):
     clients = load_clients_from_csv(locations_file)

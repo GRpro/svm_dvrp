@@ -41,7 +41,7 @@ def compute(period):
     })
 
     # --- Output
-    print("=== Client Service Time & Volume Metrics ===")
+    print("\n=== Client Service Time & Volume Metrics ===")
     print(metrics_df)
 
     print("\n=== Service Count Per Client ===")

@@ -44,7 +44,7 @@ def compute(period):
     unload_counts_df = pd.DataFrame.from_dict(unload_counts, orient='index', columns=['unload_count'])
 
     # --- Output result
-    print("=== Unload Metrics Summary ===")
+    print("\n=== Unload Metrics Summary ===")
     print(metrics_df)
 
     print("\n=== Unload Count Per Vehicle ===")
