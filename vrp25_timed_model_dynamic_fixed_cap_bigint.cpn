@@ -9307,7 +9307,7 @@ end;
                 </annot>
                 <text>
                 </text>
-                <bendpoint id='ID6333784867' serial='1'>
+                <bendpoint id='ID6333946773' serial='1'>
                     <posattr x='171.000000' y='-132'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
@@ -9373,7 +9373,7 @@ end;
                 </annot>
                 <text>
                 </text>
-                <bendpoint id='ID6333784874' serial='1'>
+                <bendpoint id='ID6333946781' serial='1'>
                     <posattr x='-248.000000' y='430'/>
                     <fillattr colour='White' pattern='Solid' filled='false'/>
                     <lineattr colour='Black' thick='1' type='Solid'/>
