@@ -1,8 +1,10 @@
 import unittest
 
-from datatype import ClientRequest, Location, VehicleRoute, VehicleRoutes, VehicleState, Locations, ClientRequests, Map, \
-    RouteKey, RouteMetadata, RouteUpdateResult, RouteUpdateGroup, VehicleRouteUpdate
+from datatype import ClientRequest, Location, VehicleRoute, VehicleRoutes, VehicleState, Locations, Map, \
+    RouteKey, RouteMetadata, RouteUpdateResult, RouteUpdateGroup, VehicleRouteUpdate, DynamicClientRequests, \
+    DynamicClientRequest
 from route_update import handle_dynamic_request, apply_route_update
+
 
 class TestRouteUpdaterHandleDynamicRequest(unittest.TestCase):
 
@@ -47,8 +49,8 @@ class TestRouteUpdaterHandleDynamicRequest(unittest.TestCase):
             )
         ])
 
-        client_requests = ClientRequests(client_requests=[
-            ClientRequest("cX", 3600 * 24 * 3 + 8 * 3600 + 300, True)
+        client_requests = DynamicClientRequests(client_requests=[
+            DynamicClientRequest(ClientRequest("cX", 3600 * 24 * 3 + 8 * 3600 + 300, True), 1)
         ])
 
         # define route map that makes c4→cX→c5 cheaper than other options
@@ -128,8 +130,8 @@ class TestRouteUpdaterHandleDynamicRequest(unittest.TestCase):
             )
         ])
 
-        client_requests = ClientRequests(client_requests=[
-            ClientRequest("cX", 100, False)
+        client_requests = DynamicClientRequests(client_requests=[
+            DynamicClientRequest(ClientRequest("cX", 100, False), 1)
         ])
 
         groups = handle_dynamic_request(client_requests, vehicle_routes, self.map)
@@ -143,9 +145,7 @@ class TestRouteUpdaterHandleDynamicRequest(unittest.TestCase):
                                                       Location(id='depot',
                                                                leave_at=14400)],
                                    expected_version=0)],
-            related_requests=[ClientRequest(c_id='cX',
-                                            r_time=100,
-                                            overflow=False)]), groups)
+            related_requests=[DynamicClientRequest(ClientRequest("cX", 100, False), 1)]), groups)
 
         # apply route update
         result = apply_route_update(vehicle_routes, groups)
@@ -181,8 +181,8 @@ class TestRouteUpdaterHandleDynamicRequest(unittest.TestCase):
                 ])
             )
         ])
-        client_requests = ClientRequests(client_requests=[
-            ClientRequest("unknown", 100, True)
+        client_requests = DynamicClientRequests(client_requests=[
+            DynamicClientRequest(ClientRequest("unknown", 100, True), 1)
         ])
         groups = handle_dynamic_request(client_requests, vehicle_routes, self.map)
         self.assertEqual(None, groups)
@@ -211,9 +211,9 @@ class TestRouteUpdaterHandleDynamicRequest(unittest.TestCase):
             RouteKey("depot", "cX2"): RouteMetadata(3, 180),
         })
 
-        client_requests = ClientRequests(client_requests=[
-            ClientRequest("cX1", 100, True),
-            ClientRequest("cX2", 110, True)
+        client_requests = DynamicClientRequests(client_requests=[
+            DynamicClientRequest(ClientRequest("cX1", 100, True), 1),
+            DynamicClientRequest(ClientRequest("cX2", 110, True), 1)
         ])
         groups = handle_dynamic_request(client_requests, vehicle_routes, self.map)
 
@@ -227,12 +227,13 @@ class TestRouteUpdaterHandleDynamicRequest(unittest.TestCase):
                                                                                          Location(id='depot',
                                                                                                   leave_at=14400)],
                                                                       expected_version=1)],
-                                          related_requests=[ClientRequest(c_id='cX1',
-                                                                          r_time=100,
-                                                                          overflow=True),
-                                                            ClientRequest(c_id='cX2',
-                                                                          r_time=110,
-                                                                          overflow=True)]), groups)
+                                          related_requests=[DynamicClientRequest(ClientRequest(c_id='cX1',
+                                                                                               r_time=100,
+                                                                                               overflow=True), 1),
+                                                            DynamicClientRequest(ClientRequest(c_id='cX2',
+                                                                                               r_time=110,
+                                                                                               overflow=True), 1)]),
+                         groups)
 
     def test_insertion_prefers_lower_distance_trip(self):
         # Define bidirectional route map
@@ -268,8 +269,8 @@ class TestRouteUpdaterHandleDynamicRequest(unittest.TestCase):
             )
         ])
 
-        client_requests = ClientRequests(client_requests=[
-            ClientRequest("cX", 100, True)
+        client_requests = DynamicClientRequests(client_requests=[
+            DynamicClientRequest(ClientRequest("cX", 100, True), 1)
         ])
 
         result = handle_dynamic_request(client_requests, vehicle_routes, map_data)
@@ -291,9 +292,9 @@ class TestRouteUpdaterHandleDynamicRequest(unittest.TestCase):
                                                            Location(id='depot',
                                                                     leave_at=350000)],
                                         expected_version=0)],
-            related_requests=[ClientRequest(c_id='cX',
-                                            r_time=100,
-                                            overflow=True)]), result)
+            related_requests=[DynamicClientRequest(ClientRequest(c_id='cX',
+                                                                 r_time=100,
+                                                                 overflow=True), 1)]), result)
 
 
 if __name__ == "__main__":

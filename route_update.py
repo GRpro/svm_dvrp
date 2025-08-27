@@ -3,10 +3,11 @@ from copy import deepcopy
 from typing import List, Dict, Optional
 
 from datatype import Location, VehicleRoute, RouteUpdateGroup, \
-    VehicleRouteUpdate, ClientRequests, VehicleRoutes, Map, RouteUpdateResult
+    VehicleRouteUpdate, ClientRequests, VehicleRoutes, Map, RouteUpdateResult, DynamicClientRequest, \
+    DynamicClientRequests
 
 
-def handle_dynamic_request(requests: ClientRequests, routes: VehicleRoutes, map: Map) -> Optional[
+def handle_dynamic_request(requests: DynamicClientRequests, routes: VehicleRoutes, map: Map) -> Optional[
     RouteUpdateGroup]:
     """
     Plan atomic insertions of dynamic client requests into existing vehicle routes.
@@ -130,7 +131,7 @@ def handle_dynamic_request(requests: ClientRequests, routes: VehicleRoutes, map:
     if not vehicles or not requests.client_requests:
         return None
 
-    sorted_requests = sorted(requests.client_requests, key=lambda r: r.r_time)
+    sorted_requests = sorted(requests.client_requests, key=lambda r: r.client_request.r_time)
     partial_routes: Dict[str, List[Location]] = {}
     insert_indices: Dict[str, int] = {}
 
@@ -140,6 +141,9 @@ def handle_dynamic_request(requests: ClientRequests, routes: VehicleRoutes, map:
         best_cost = float("inf")
         best_leave_at = 0
         best_delay = 0
+
+        dynamic_req = req
+        req = dynamic_req.client_request
 
         for vehicle in vehicles:
             base_locs = partial_routes.get(vehicle.id(), vehicle.future_locs())
@@ -427,6 +431,6 @@ def apply_route_update(routes: VehicleRoutes, group: RouteUpdateGroup) -> RouteU
             route.locations.locations[index + 1:] = update.updated_locations
             route.version += 1
     else:
-        retried_requests.extend(group.related_requests)
+        retried_requests.extend([DynamicClientRequest(r.client_request, r.attempt + 1) for r in group.related_requests])
 
     return RouteUpdateResult(vehicle_routes=VehicleRoutes(updated_routes), retried_requests=retried_requests)

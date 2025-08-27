@@ -1,7 +1,7 @@
 import unittest
 
 from datatype import VehicleRoute, VehicleState, Location, VehicleRouteUpdate, VehicleRoutes, RouteUpdateGroup, \
-    ClientRequest, Locations
+    ClientRequest, Locations, DynamicClientRequest
 from route_update import handle_dynamic_request, apply_route_update
 
 
@@ -34,8 +34,8 @@ class TestApplyRouteUpdateLogic(unittest.TestCase):
             expected_version=1
         )
         group = RouteUpdateGroup(updates=[update], related_requests=[
-            ClientRequest("cX", 0, True),
-            ClientRequest("cY", 0, True)]
+            DynamicClientRequest(ClientRequest("cX", 0, True),1),
+            DynamicClientRequest(ClientRequest("cY", 0, True),1)]
                                  )
 
         result = apply_route_update(vehicle_routes, group)
@@ -83,7 +83,7 @@ class TestApplyRouteUpdateLogic(unittest.TestCase):
             ],
             expected_version=1
         )
-        group = RouteUpdateGroup(updates=[update], related_requests=[ClientRequest("cX", 0, True)])
+        group = RouteUpdateGroup(updates=[update], related_requests=[DynamicClientRequest(ClientRequest("cX", 0, True),2)])
 
         result = apply_route_update(vehicle_routes, group)
 
@@ -130,11 +130,11 @@ class TestApplyRouteUpdateLogic(unittest.TestCase):
             ],
             expected_version=1
         )
-        group = RouteUpdateGroup(updates=[update], related_requests=[ClientRequest("cX", 0, True)])
+        group = RouteUpdateGroup(updates=[update], related_requests=[DynamicClientRequest(ClientRequest("cX", 0, True),1)])
 
         result = apply_route_update(vehicle_routes, group)
 
-        self.assertEqual([ClientRequest("cX", 0, True)], result.retried_requests)
+        self.assertEqual([DynamicClientRequest(ClientRequest("cX", 0, True),2)], result.retried_requests)
 
         self.assertEqual(vehicle_routes, result.vehicle_routes)
 
@@ -160,12 +160,12 @@ class TestApplyRouteUpdateLogic(unittest.TestCase):
         )
         group = RouteUpdateGroup(
             updates=[update],
-            related_requests=[ClientRequest("cX", 0, True)]
+            related_requests=[DynamicClientRequest(ClientRequest("cX", 0, True),1)]
         )
 
         result = apply_route_update(vehicle_routes, group)
 
-        self.assertEqual([ClientRequest("cX", 0, True)], result.retried_requests)
+        self.assertEqual([DynamicClientRequest(ClientRequest("cX", 0, True),2)], result.retried_requests)
         self.assertEqual(vehicle_routes, result.vehicle_routes)
 
 
