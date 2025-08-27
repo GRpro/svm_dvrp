@@ -1,6 +1,6 @@
 import csv
 from dataclasses import dataclass, field
-from typing import List, Dict
+from typing import List, Dict, Optional
 
 
 @dataclass
@@ -58,6 +58,28 @@ class VehicleRoute:
     state: VehicleState
     locations: Locations
     timestamp: int = field(default=0)
+    version: int = field(default=0)
+
+    @classmethod
+    def new(self, id: str, location: Location, future_locations: List[Location]):
+        return self(
+            state=VehicleState(
+                vehicle_id=id,
+                capacity=0,
+                distance_travelled=0,
+                current_location=location
+            ),
+            locations=Locations(locations=future_locations)
+        )
+
+    def id(self) -> str:
+        return self.state.vehicle_id
+
+    def loc(self) -> Location:
+        return self.state.current_location
+
+    def future_locs(self) -> List[Location]:
+        return self.locations.locations
 
     def as_cpn(self):
         locs_str = "[" + ",".join(loc.as_cpn() for loc in self.locations.locations) + "]"
@@ -157,53 +179,82 @@ class ClientRequests:
             client_requests.append(client_request)
         return cls(client_requests)
 
+@dataclass
+class DynamicClientRequest:
+    client_request: ClientRequest
+    attempt: int
+
+    def as_cpn(self):
+        return f'({self.client_request.as_cpn()},{self.attempt})'
+
+@dataclass
+class DynamicClientRequests:
+    client_requests: List[DynamicClientRequest]
+
+    @classmethod
+    def from_csv_fd(cls, f) -> 'DynamicClientRequests':
+        client_requests: List[DynamicClientRequest] = []
+
+        reader = csv.DictReader(f)
+        for row in reader:
+            client_request = ClientRequest(
+                c_id=row["client_id"],
+                r_time=int(row["request_time"]),
+                overflow=True if row["overflow"] == "true" else False,
+            )
+            attempt = int(row["attempt"])
+            client_requests.append(DynamicClientRequest(client_request=client_request, attempt=attempt))
+        return cls(client_requests)
 
 @dataclass
 class VehicleRouteUpdate:
-    vehicle_id: str
-    locations: Locations
+    id: str
+    after_location: Location
+    updated_locations: List[Location]
+    expected_version: int
 
     def as_cpn(self):
-        return f'{{id="{self.vehicle_id}",clients={self.locations.as_cpn()}}}'
-
+        locs_str = "[" + ",".join(loc.as_cpn() for loc in self.updated_locations) + "]"
+        return (
+            f'{{v_id="{self.id}",after_loc={self.after_location.as_cpn()},'
+            f'new_locs={locs_str},expected_version={self.expected_version}}}'
+        )
 
 @dataclass
-class VehicleRouteUpdates:
-    vehicle_route_updates: List[VehicleRouteUpdate]
+class RouteUpdateGroup:
+    updates: List[VehicleRouteUpdate]
+    # TODO, we can remove related_requests, they are already available in CPN
+    related_requests: List[DynamicClientRequest]
 
-    @classmethod
-    def from_csv_fd(cls, f) -> 'VehicleRouteUpdates':
-        updates: List[VehicleRouteUpdate] = []
-        reader = csv.DictReader(f)
-        for row in reader:
-            update = VehicleRouteUpdate(
-                vehicle_id=row["vehicle_id"],
-                locations=Locations.from_csv_field(row["clients"])
-            )
-            updates.append(update)
+    def as_cpn(self):
+        updates_str = "[" + ",".join(u.as_cpn() for u in self.updates) + "]"
+        requests_str = "[" + ",".join(cr.as_cpn() for cr in self.related_requests) + "]"
+        return (
+            '{'
+            f'route_updates={updates_str},'
+            f'related_requests={requests_str}'
+            '}'
+        )
 
-        return cls(updates)
+@dataclass
+class RouteUpdateResult:
+    vehicle_routes: VehicleRoutes
+    retried_requests: List[ClientRequest]
 
 
 @dataclass
 class DynamicRequestResult:
-    ignored_client_requests: List[ClientRequest]
-    new_routes: List[VehicleRoute]
-    route_updates: List[VehicleRouteUpdate]
-    free_vehicles: List[str]
+    ignored_client_requests: List[DynamicClientRequest]
+    route_update_group: Optional[RouteUpdateGroup]
 
     def as_cpn_ms(self) -> str:
         ignored_str = "[" + ",".join(cr.as_cpn() for cr in self.ignored_client_requests) + "]"
-        free_str = "[" + ",".join(f'"{v}"' for v in self.free_vehicles) + "]"
-        updates_str = "[" + ",".join(u.as_cpn() for u in self.route_updates) + "]"
-        new_routes_str = "[" + ",".join(r.as_cpn() for r in self.new_routes) + "]"
+        updates_str = "[" + (self.route_update_group.as_cpn() if self.route_update_group else "") + "]"
 
         return (
             '1`{'
-            f'ignored_clients={ignored_str},'
-            f'free_vehicles={free_str},'
-            f'route_updates={updates_str},'
-            f'new_routes={new_routes_str}'
+            f'ignored_requests={ignored_str},'
+            f'route_updates={updates_str}'
             '}'
         )
 
@@ -223,6 +274,9 @@ class RouteMetadata:
 @dataclass
 class Map:
     routes: Dict[RouteKey, RouteMetadata]
+
+    def lookup(self, from_id: str, to_id: str) -> Optional[RouteMetadata]:
+        return self.routes.get(RouteKey(from_id, to_id))
 
     @classmethod
     def from_csv_fd(cls, f) -> 'Map':
