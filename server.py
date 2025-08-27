@@ -38,11 +38,11 @@ def dynamic_request_current_routes_param_file(current_time: int) -> str:
 
 
 def result_batch_routes_file_name(day: int) -> str:
-    return f"result_batch_routes_day_{day}.txt"
+    return f"result_batch_routes_{day}.txt"
 
 
 def result_dynamic_request_file_name(current_time: int) -> str:
-    return f"result_dynamic_request_day_{current_time}.csv"
+    return f"result_dynamic_request_{current_time}.csv"
 
 
 def read_vehicle_ids(filename: str) -> List[str]:
@@ -266,7 +266,7 @@ def handle_dynamic_client_request(
         client_requests: List[DynamicClientRequest],
         city_map: Map,
         current_routes: List[VehicleRoute]) -> DynamicRequestResult:
-    result = handle_dynamic_request(ClientRequests([r.client_request for r in client_requests]),
+    result = handle_dynamic_request(DynamicClientRequests(client_requests),
                                     VehicleRoutes(current_routes),
                                     city_map)
 
@@ -351,7 +351,7 @@ def server():
             elif command.startswith('dynamic_request'):
                 args = command.split(";")
 
-                if len(args) != 5:
+                if len(args) != 6:
                     conn.send(stringEncode(f"invalid command '{command}'"))
 
                 period_number = int(args[1])

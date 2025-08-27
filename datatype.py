@@ -83,7 +83,7 @@ class VehicleRoute:
 
     def as_cpn(self):
         locs_str = "[" + ",".join(loc.as_cpn() for loc in self.locations.locations) + "]"
-        return f'({self.state.as_cpn()},{locs_str})'
+        return f'({self.state.as_cpn()},{locs_str},{self.version})'
 
     def as_cpn_ms(self):
         return f'1`{self.as_cpn()}@{self.timestamp}'
@@ -105,7 +105,7 @@ class VehicleRoutes:
                 distance_travelled=int(row["distance_travelled"]),
                 current_location=Location.from_csv_field(row["current_location"])
             )
-            vehicle_routes.append(VehicleRoute(state=state, locations=Locations.from_csv_field(row["locations"])))
+            vehicle_routes.append(VehicleRoute(state=state, locations=Locations.from_csv_field(row["locations"]),version=row["version"]))
 
         return cls(vehicle_routes)
 
@@ -217,7 +217,7 @@ class VehicleRouteUpdate:
         locs_str = "[" + ",".join(loc.as_cpn() for loc in self.updated_locations) + "]"
         return (
             f'{{v_id="{self.id}",after_loc={self.after_location.as_cpn()},'
-            f'new_locs={locs_str},expected_version={self.expected_version}}}'
+            f'updated_locs={locs_str},expected_version={self.expected_version}}}'
         )
 
 @dataclass
