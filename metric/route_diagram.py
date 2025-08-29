@@ -87,7 +87,7 @@ def compute(period):
 
     # === X-axis range
     all_times = pd.concat([df['time'], expected_df['time']])
-    x_min, x_max = all_times.min(), all_times.max() + 300
+    x_min, x_max = 0, all_times.max() + 300
 
     # === Plot
     fig = go.Figure()
@@ -146,7 +146,6 @@ def compute(period):
 
     # === Add location labels below bars at contact points
     def annotate_contact_points_below(df):
-        # map vehicle_id to numerical Y-axis value
         y_pos_map = {v: i for i, v in enumerate(full_y_range[::-1])}
         for _, group in df.groupby('vehicle_id'):
             group = group.sort_values(by='start').reset_index(drop=True)
@@ -158,11 +157,11 @@ def compute(period):
                     y_index = y_pos_map.get(curr['vehicle_id'], 0)
                     fig.add_annotation(
                         x=contact_x,
-                        y=y_index - 0.3,  # push below bar
+                        y=y_index - 0.32,
                         text=curr['location'],
                         showarrow=False,
                         textangle=45,
-                        font=dict(size=8, color='black'),
+                        font=dict(size=13, color='black'),
                         xanchor='center',
                         yanchor='top'
                     )
@@ -179,7 +178,7 @@ def compute(period):
     # === Final layout
     fig.update_layout(
         title="Vehicle State Timeline (Expected Under Actual)",
-        xaxis_title="Logical Time (seconds)",
+        xaxis_title="Day of Week",
         yaxis_title="Vehicle",
         yaxis=dict(
             categoryorder='array',
@@ -193,6 +192,10 @@ def compute(period):
             tickvals=tick_values,
             tickangle=45,
             tickfont=dict(size=8)
+            # tickvals=[t * 86400 for t in range(8)],
+            # ticktext=['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon'],
+            # tickangle=0,
+            # tickfont=dict(size=14)
         ),
         bargap=0.3,
         height=400 + 50 * len(full_y_range),
