@@ -236,10 +236,48 @@ class RouteUpdateGroup:
             '}'
         )
 
+    @classmethod
+    def from_csv_fd(cls, f) -> 'RouteUpdateGroup':
+        updates: List[VehicleRouteUpdate] = []
+        related_requests: List[DynamicClientRequest] = []
+
+        reader = csv.DictReader(f)
+        for row in reader:
+            after_location = Location.from_csv_field(row["after_location"])
+            updated_locations = [Location.from_csv_field(loc) for loc in row["updated_locations"].strip()[1:-1].split(";") if loc.strip()]
+            update = VehicleRouteUpdate(
+                id=row["vehicle_id"],
+                after_location=after_location,
+                updated_locations=updated_locations,
+                expected_version=int(row["expected_version"])
+            )
+            updates.append(update)
+
+            if row["related_client_id"]:
+                client_request = ClientRequest(
+                    c_id=row["related_client_id"],
+                    r_time=int(row["related_request_time"]),
+                    overflow=True if row["related_overflow"] == "true" else False,
+                )
+                attempt = int(row["related_attempt"])
+                related_requests.append(DynamicClientRequest(client_request=client_request, attempt=attempt))
+
+        return cls(updates=updates, related_requests=related_requests)
+
 @dataclass
 class RouteUpdateResult:
     vehicle_routes: VehicleRoutes
-    retried_requests: List[ClientRequest]
+    retried_requests: List[DynamicClientRequest]
+
+    def as_cpn_ms(self) -> str:
+        routes_str = "[" + ",".join(vr.as_cpn() for vr in self.vehicle_routes.vehicle_routes) + "]"
+        requests_str = "[" + ",".join(cr.as_cpn() for cr in self.retried_requests) + "]"
+        return (
+            '1`{'
+            f'{routes_str},'
+            f'{requests_str}'
+            '}'
+        )
 
 
 @dataclass

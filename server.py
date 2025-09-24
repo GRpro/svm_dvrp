@@ -3,10 +3,10 @@ import os
 from typing import List, Optional
 
 from datatype import VehicleRoute, VehicleState, Location, ClientRequest, VehicleRoutes, Locations, ClientRequests, Map, \
-    RouteKey, DynamicRequestResult, DynamicClientRequest, DynamicClientRequests
+    RouteKey, DynamicRequestResult, DynamicClientRequest, DynamicClientRequests, RouteUpdateGroup
 from pyCPN import PyCPN
 from pyEncodeDecode import stringEncode, stringDecode
-from route_update import handle_dynamic_request
+from route_update import handle_dynamic_request, apply_route_update
 
 port = 9999
 conn = PyCPN()
@@ -30,8 +30,8 @@ def dynamic_request_map_param_file(current_time: int) -> str:
     return os.path.join(SCRIPT_DIR, "simulate", "model", f"param_dynamic_request_{current_time}_map.csv")
 
 
-# def dynamic_request_free_vehicles_param_file(current_time: int) -> str:
-#     return os.path.join(SCRIPT_DIR, "simulate", "model", f"param_dynamic_request_{current_time}_free_vehicles.csv")
+def apply_route_update_route_group_update_param_file(current_time: int) -> str:
+    return os.path.join(SCRIPT_DIR, "simulate", "model", f"param_apply_route_update_{current_time}_route_group_update.csv")
 
 def dynamic_request_current_routes_param_file(current_time: int) -> str:
     return os.path.join(SCRIPT_DIR, "simulate", "model", f"param_dynamic_request_{current_time}_current_routes.csv")
@@ -44,6 +44,8 @@ def result_batch_routes_file_name(day: int) -> str:
 def result_dynamic_request_file_name(current_time: int) -> str:
     return f"result_dynamic_request_{current_time}.csv"
 
+def result_update_routes_file_name(current_time: int) -> str:
+    return f"result_update_routes_{current_time}.csv"
 
 def read_vehicle_ids(filename: str) -> List[str]:
     with open(filename, newline='') as csvfile:
@@ -71,6 +73,9 @@ def read_vehicle_routes(filename: str) -> List[VehicleRoute]:
     with open(filename, newline='') as csvfile:
         return VehicleRoutes.from_csv_fd(csvfile).vehicle_routes
 
+def read_route_update_group(filename: str) -> RouteUpdateGroup:
+    with open(filename, newline='') as csvfile:
+        return RouteUpdateGroup.from_csv_fd(csvfile)
 
 def read_map_from_csv(filename: str) -> Map:
     with open(filename, newline='') as csvfile:
@@ -378,6 +383,25 @@ def server():
                 conn.send(stringEncode(f"{file_name}"))
                 print("dynamic request handling finished")
 
+            elif command.startswith('apply_route_update'):
+                args = command.split(";")
+                if len(args) != 2:
+                    conn.send(stringEncode(f"invalid command '{command}'"))
+
+                current_time = args[1]
+
+                vehicle_routes = read_vehicle_routes(dynamic_request_current_routes_param_file(current_time))
+                route_update_group = read_route_update_group(apply_route_update_route_group_update_param_file(current_time))
+                # map = read_map_from_csv(dynamic_request_map_param_file(current_time))
+
+                result = apply_route_update(VehicleRoutes(vehicle_routes), route_update_group)
+
+                file_name = result_update_routes_file_name(current_time)
+                result_file = os.path.join(SCRIPT_DIR, "simulate", "model", file_name)
+                write_output_ms(result_file, [result])
+
+                conn.send(stringEncode(f"{file_name}"))
+                print("apply route update handling finished")
             else:
                 conn.send(stringEncode(f"unknown command '{command}'"))
 
