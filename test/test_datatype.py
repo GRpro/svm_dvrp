@@ -148,7 +148,7 @@ class TestSerde(unittest.TestCase):
         )
 
         self.assertEqual(
-            '1`{[({id="v1",cap=100,dist_trvl=100,loc={id="c1",leave_at=3600}},[{id="c2",leave_at=7200},{id="depot",leave_at=10800}],2)],[({c_id="cX",r_time=0,overflow=true},2)]}',
+            '1`([({id="v1",cap=100,dist_trvl=100,loc={id="c1",leave_at=3600}},[{id="c2",leave_at=7200},{id="depot",leave_at=10800}],2)],[({c_id="cX",r_time=0,overflow=true},2)])',
             data.as_cpn_ms()
         )
 

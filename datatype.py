@@ -273,10 +273,10 @@ class RouteUpdateResult:
         routes_str = "[" + ",".join(vr.as_cpn() for vr in self.vehicle_routes.vehicle_routes) + "]"
         requests_str = "[" + ",".join(cr.as_cpn() for cr in self.retried_requests) + "]"
         return (
-            '1`{'
+            '1`('
             f'{routes_str},'
             f'{requests_str}'
-            '}'
+            ')'
         )
 
 
