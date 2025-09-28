@@ -415,10 +415,12 @@ def apply_route_update(routes: VehicleRoutes, group: RouteUpdateGroup) -> RouteU
             break
         # Version check
         if route.version != update.expected_version:
+            print(f"Version mismatch for vehicle {update.id}: expected {update.expected_version}, found {route.version}")
             group_applied = False
             break
         # Location existence check
         if update.after_location.id not in [loc.id for loc in route.future_locs()]:
+            print(f"After location {update.after_location.id} not found in vehicle {update.id}'s route")
             group_applied = False
             break
 
@@ -428,6 +430,7 @@ def apply_route_update(routes: VehicleRoutes, group: RouteUpdateGroup) -> RouteU
             # Find index of from_location
             index = next(i for i, loc in enumerate(route.future_locs()) if loc.id == update.after_location.id)
             # Replace tail after that location with new_clients
+            print(f"Applying update to vehicle {update.id} after location {update.after_location.id} at index {index}")
             route.locations.locations[index + 1:] = update.updated_locations
             route.version += 1
     else:
