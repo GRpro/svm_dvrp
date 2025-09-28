@@ -105,7 +105,7 @@ class VehicleRoutes:
                 distance_travelled=int(row["distance_travelled"]),
                 current_location=Location.from_csv_field(row["current_location"])
             )
-            vehicle_routes.append(VehicleRoute(state=state, locations=Locations.from_csv_field(row["locations"]),version=row["version"]))
+            vehicle_routes.append(VehicleRoute(state=state, locations=Locations.from_csv_field(row["locations"]),version=int(row["version"])))
 
         return cls(vehicle_routes)
 
