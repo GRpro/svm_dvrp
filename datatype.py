@@ -40,6 +40,125 @@ class Locations:
 
 
 @dataclass
+class CollectionWindow:
+    start_time: int
+    end_time: int
+
+@dataclass
+class CollectionWindows:
+    collection_windows: List[CollectionWindow]
+
+    @classmethod
+    def from_csv_fd(cls, f) -> 'CollectionWindows':
+        collection_windows: List[CollectionWindow] = []
+        reader = csv.DictReader(f)
+        for row in reader:
+            window = CollectionWindow(
+                start_time=int(row["start_time"]),
+                end_time=int(row["end_time"])
+            )
+            collection_windows.append(window)
+        return cls(collection_windows=collection_windows)
+
+@dataclass
+class ClientContractWindow:
+    start_time: int
+    end_time: int
+    num_collections: int
+
+@dataclass
+class ClientContract:
+    client_id: str
+    collection_windows: List[ClientContractWindow]
+    capacity_per_collection: int  # units
+
+    @classmethod
+    def as_cpn(cls, client_id: str, windows: List[ClientContractWindow], capacity_per_collection: int):
+        windows_str = "[" + ",".join(f'{{start={w.start_time},end={w.end_time},num_col={w.num_collections}}}' for w in windows) + "]"
+        return f'{{c_id="{client_id}",windows={windows_str},cap_per_col={capacity_per_collection}}}'
+
+@dataclass
+class ClientContracts:
+    contracts: List[ClientContract]
+
+    @classmethod
+    def from_csv_fd(cls, f) -> 'ClientContracts':
+        """
+        Example format:
+        client_id,collection_windows,capacity_per_collection
+        c1,"[{start=0,end=3600,num_col=2};{start=7200,end=10800,num_col=1}]",5
+        c2,"[{start=0,end=7200,num_col=3}]",10
+        """
+        contracts: List[ClientContract] = []
+        reader = csv.DictReader(f)
+        for row in reader:
+            windows = []
+            windows_str = row["collection_windows"].strip()[1:-1]
+            for w in windows_str.split(";"):
+                if w.strip():
+                    parts = w.strip()[1:-1].split(",")
+                    start = int(parts[0].split("=")[1])
+                    end = int(parts[1].split("=")[1])
+                    num_col = int(parts[2].split("=")[1])
+                    windows.append(ClientContractWindow(start_time=start, end_time=end, num_collections=num_col))
+            contract = ClientContract(
+                client_id=row["client_id"],
+                collection_windows=windows,
+                capacity_per_collection=int(row["capacity_per_collection"])
+            )
+            contracts.append(contract)
+        return cls(contracts)
+
+    def to_csv_fd(self, f):
+        writer = csv.DictWriter(
+            f,
+            fieldnames=["client_id", "collection_windows", "capacity_per_collection"]
+        )
+        writer.writeheader()
+        for contract in self.contracts:
+            windows_str = "[" + ";".join(f'{{start={w.start_time},end={w.end_time},num_col={w.num_collections}}}' for w in contract.collection_windows) + "]"
+            writer.writerow({
+                "client_id": contract.client_id,
+                "collection_windows": windows_str,
+                "capacity_per_collection": contract.capacity_per_collection
+            })
+
+
+@dataclass
+class VehicleContract:
+    vehicle_id: str
+    capacity: int  # units (kept for future volume modeling; not used directly here)
+    max_working_time: int  # seconds for depot -> depot
+    min_rest_time_between_working_periods: int  # seconds
+    max_collections_per_working_period: int  # NEW: max #collections per working period (<=0 => unlimited)
+
+
+@dataclass
+class VehicleContracts:
+    vehicle_contracts: List[VehicleContract]
+
+    @classmethod
+    def from_csv_fd(cls, f, capacity: int) -> 'VehicleContracts':
+        """
+        Example format:
+        vehicle_id,max_working_time,min_rest_time_between_working_periods,max_collections_per_working_period
+        v1,28800,7200,10
+        v2,28800,7200,10
+        """
+        contracts: List[VehicleContract] = []
+        reader = csv.DictReader(f)
+        for row in reader:
+            contract = VehicleContract(
+                vehicle_id=row["vehicle_id"],
+                capacity=capacity,
+                max_working_time=int(row["max_working_time"]),
+                min_rest_time_between_working_periods=int(row["min_rest_time_between_working_periods"]),
+                max_collections_per_working_period=int(row["max_collections_per_working_period"])
+            )
+            contracts.append(contract)
+        return cls(contracts)
+
+@dataclass
 class VehicleState:
     vehicle_id: str
     capacity: int
@@ -329,3 +448,24 @@ class Map:
             routes[key] = metadata
 
         return cls(routes=routes)
+
+@dataclass
+class RouteStates:
+    route_states: Dict[int, Map]
+
+    @classmethod
+    def from_csv_fd(cls, f) -> 'RouteStates':
+        route_states: Dict[int, Map] = {}
+        reader = csv.DictReader(f)
+        for row in reader:
+            time_s = int(row["time_s"])
+            if time_s not in route_states:
+                route_states[time_s] = Map(routes={})
+            key = RouteKey(loc_from=row["from"], loc_to=row["to"])
+            metadata = RouteMetadata(
+                time=int(row["duration_traffic_s"]),
+                distance=int(row["distance_m"])
+            )
+            route_states[time_s].routes[key] = metadata
+
+        return cls(route_states=route_states)

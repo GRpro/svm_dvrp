@@ -1,0 +1,11 @@
+client_id,collection_windows,capacity_per_collection
+c1,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=2};{start=259200,end=345600,num_col=2};{start=432000,end=518400,num_col=2}]",4000
+c2,"[{start=0,end=86400,num_col=2};{start=172800,end=259200,num_col=2};{start=259200,end=345600,num_col=2};{start=432000,end=518400,num_col=2}]",4000
+c3,"[{start=0,end=86400,num_col=2};{start=172800,end=259200,num_col=2};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=2}]",4000
+c4,"[{start=0,end=86400,num_col=2};{start=172800,end=259200,num_col=2};{start=345600,end=432000,num_col=2};{start=518400,end=604800,num_col=2}]",4000
+c5,"[{start=86400,end=172800,num_col=2};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=2};{start=518400,end=604800,num_col=2}]",4000
+c6,"[{start=86400,end=172800,num_col=2};{start=172800,end=259200,num_col=2};{start=345600,end=432000,num_col=2};{start=518400,end=604800,num_col=2}]",4000
+c7,"[{start=0,end=86400,num_col=2};{start=172800,end=259200,num_col=2};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=2}]",4000
+c8,"[{start=86400,end=172800,num_col=2};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=2};{start=518400,end=604800,num_col=2}]",4000
+c9,"[{start=0,end=86400,num_col=2};{start=172800,end=259200,num_col=2};{start=259200,end=345600,num_col=2};{start=432000,end=518400,num_col=2}]",4000
+c10,"[{start=86400,end=172800,num_col=2};{start=172800,end=259200,num_col=2};{start=345600,end=432000,num_col=2};{start=518400,end=604800,num_col=2}]",4000

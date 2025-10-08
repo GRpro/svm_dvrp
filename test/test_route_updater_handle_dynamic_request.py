@@ -3,7 +3,7 @@ import unittest
 from datatype import ClientRequest, Location, VehicleRoute, VehicleRoutes, VehicleState, Locations, Map, \
     RouteKey, RouteMetadata, RouteUpdateResult, RouteUpdateGroup, VehicleRouteUpdate, DynamicClientRequests, \
     DynamicClientRequest
-from route_update import handle_dynamic_request, apply_route_update
+from routes_dynamic import handle_dynamic_request, apply_route_update
 
 
 class TestRouteUpdaterHandleDynamicRequest(unittest.TestCase):

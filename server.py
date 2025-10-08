@@ -1,12 +1,16 @@
 import csv
+import hashlib
 import os
-from typing import List, Optional
+from typing import List, Optional, Dict
 
-from datatype import VehicleRoute, VehicleState, Location, ClientRequest, VehicleRoutes, Locations, ClientRequests, Map, \
-    RouteKey, DynamicRequestResult, DynamicClientRequest, DynamicClientRequests, RouteUpdateGroup
+from datatype import VehicleRoute, ClientRequest, VehicleRoutes, ClientRequests, Map, \
+    RouteKey, DynamicRequestResult, DynamicClientRequest, DynamicClientRequests, RouteUpdateGroup, ClientContract, \
+    VehicleContracts, ClientContracts, CollectionWindows, VehicleContract, CollectionWindow, RouteStates, \
+    ClientContractWindow
 from pyCPN import PyCPN
 from pyEncodeDecode import stringEncode, stringDecode
-from route_update import handle_dynamic_request, apply_route_update
+from routes_batch import create_batch_weekly_routes
+from routes_dynamic import handle_dynamic_request, apply_route_update
 
 port = 9999
 conn = PyCPN()
@@ -14,12 +18,12 @@ conn = PyCPN()
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
-def clients_param_file(day: int) -> str:
-    return os.path.join(SCRIPT_DIR, "simulate", "model", f"param_batch_clients_{day}.csv")
+def clients_param_file(period: int) -> str:
+    return os.path.join(SCRIPT_DIR, "simulate", "model", f"param_batch_clients_{period}.csv")
 
 
-def vehicles_param_file(day: int) -> str:
-    return os.path.join(SCRIPT_DIR, "simulate", "model", f"param_batch_vehicles_{day}.csv")
+def vehicles_param_file(period: int) -> str:
+    return os.path.join(SCRIPT_DIR, "simulate", "model", f"param_batch_vehicles_{period}.csv")
 
 
 def dynamic_request_client_requests_param_file(current_time: int) -> str:
@@ -31,7 +35,9 @@ def dynamic_request_map_param_file(current_time: int) -> str:
 
 
 def apply_route_update_route_group_update_param_file(current_time: int) -> str:
-    return os.path.join(SCRIPT_DIR, "simulate", "model", f"param_apply_route_update_{current_time}_route_group_update.csv")
+    return os.path.join(SCRIPT_DIR, "simulate", "model",
+                        f"param_apply_route_update_{current_time}_route_group_update.csv")
+
 
 def dynamic_request_current_routes_param_file(current_time: int) -> str:
     return os.path.join(SCRIPT_DIR, "simulate", "model", f"param_dynamic_request_{current_time}_current_routes.csv")
@@ -44,8 +50,10 @@ def result_batch_routes_file_name(day: int) -> str:
 def result_dynamic_request_file_name(current_time: int) -> str:
     return f"result_dynamic_request_{current_time}.csv"
 
+
 def result_update_routes_file_name(current_time: int) -> str:
     return f"result_update_routes_{current_time}.csv"
+
 
 def read_vehicle_ids(filename: str) -> List[str]:
     with open(filename, newline='') as csvfile:
@@ -73,9 +81,11 @@ def read_vehicle_routes(filename: str) -> List[VehicleRoute]:
     with open(filename, newline='') as csvfile:
         return VehicleRoutes.from_csv_fd(csvfile).vehicle_routes
 
+
 def read_route_update_group(filename: str) -> RouteUpdateGroup:
     with open(filename, newline='') as csvfile:
         return RouteUpdateGroup.from_csv_fd(csvfile)
+
 
 def read_map_from_csv(filename: str) -> Map:
     with open(filename, newline='') as csvfile:
@@ -85,157 +95,6 @@ def read_map_from_csv(filename: str) -> Map:
 def write_output_ms(result_file: str, tokens: List):
     with open(result_file, "w") as f:
         f.writelines(f"{r.as_cpn_ms()}\n" for r in tokens)
-
-
-from collections import defaultdict
-
-
-# def read_map_data(csv_file_path: str) -> Dict[str, Dict[str, int]]:
-#     """
-#     Reads route_states.csv and builds a nested dictionary:
-#     {from_loc: {to_loc: duration_s}, ...}
-#
-#     Only the last entry (latest time_s) between two locations is kept.
-#     """
-#     map_data = defaultdict(dict)
-#     latest_time = {}
-#
-#     with open(csv_file_path, mode='r', newline='') as csvfile:
-#         reader = csv.DictReader(csvfile)
-#         for row in reader:
-#             from_loc = row['from']
-#             to_loc = row['to']
-#             duration_s = int(row['duration_s'])
-#             time_s = int(row['time_s'])
-#
-#             # Only update if it's the latest time snapshot
-#             key = (from_loc, to_loc)
-#             if key not in latest_time or time_s >= latest_time[key]:
-#                 map_data[from_loc][to_loc] = duration_s
-#                 latest_time[key] = time_s
-#
-#     return map_data
-
-def create_batch_weekly_routes(period: int,
-                               vehicle_max_capacity: int,
-                               client_full_capacity: int,
-                               client_overflow_capacity: int,
-                               current_time: int,
-                               start_time: int,
-                               end_time: int,
-                               client_ids: List[str],
-                               vehicle_ids: List[str]) -> VehicleRoutes:
-    SECONDS_IN_DAY = 86400
-    TRIP_START_TIME = 1 * 3600  # 01:00
-    CLIENT_STOP_DURATION = 300  # 5 minutes
-    UNLOAD_STOP_DURATION = 3600  # 1 hour
-    TRAVEL_TIME_BUFFER = 1800  # 30 minutes
-
-    num_days = 7
-    num_trips_per_vehicle = 2
-    num_vehicles = len(vehicle_ids)
-
-    # Assign clients deterministically
-    vehicle_to_clients = defaultdict(list)
-    for i, cid in enumerate(client_ids):
-        vid = vehicle_ids[i % num_vehicles]
-        vehicle_to_clients[vid].append(cid)
-
-    trip_day_offsets = list(range(0, num_days, num_days // num_trips_per_vehicle))
-    vehicle_routes = []
-
-    for vid_idx, vid in enumerate(vehicle_ids):
-        assigned_clients = vehicle_to_clients[vid]
-        locations: List[Location] = []
-        route_start_time = None
-
-        for trip_i in range(num_trips_per_vehicle):
-            trip_day = (trip_day_offsets[trip_i] + vid_idx) % num_days
-            trip_start_time = start_time + trip_day * SECONDS_IN_DAY + TRIP_START_TIME
-            time = trip_start_time
-
-            if route_start_time is None:
-                route_start_time = time
-
-            # Start trip from depot
-            locations.append(Location("depot", time))
-            time += TRAVEL_TIME_BUFFER
-
-            # Visit clients
-            for cid in assigned_clients:
-                time += CLIENT_STOP_DURATION
-                locations.append(Location(cid, time))
-                time += TRAVEL_TIME_BUFFER
-
-            # Unload
-            time += UNLOAD_STOP_DURATION
-            locations.append(Location("unload", time))
-            time += TRAVEL_TIME_BUFFER
-
-            # Only add depot after last trip
-            if trip_i == num_trips_per_vehicle - 1:
-                locations.append(Location("depot", time))
-
-        route = VehicleRoute(
-            VehicleState(
-                vehicle_id=vid,
-                capacity=vehicle_max_capacity,
-                distance_travelled=0,
-                current_location=locations[0],
-            ),
-            Locations(locations[1:]),
-            route_start_time
-        )
-        print(route)
-        vehicle_routes.append(
-            route
-        )
-
-    return VehicleRoutes(vehicle_routes)
-
-
-def create_batch_weekly_routes_simple(day: int,
-                                      vehicle_max_capacity: int,
-                                      client_full_capacity: int,
-                                      client_overflow_capacity: int,
-                                      current_time: int,
-                                      start_time: int,
-                                      end_time: int,
-                                      client_ids: List[str],
-                                      vehicle_ids: List[str]) -> VehicleRoutes:
-    vehicle_routes = []
-
-    for idx, vid in enumerate(vehicle_ids):
-        time = start_time + 2000
-        locations = []
-
-        # Assign clients to this vehicle round-robin style
-        assigned_clients = [client_ids[i] for i in range(len(client_ids)) if i % len(vehicle_ids) == idx]
-
-        # Build location sequence with +100s increments
-        for cid in assigned_clients:
-            locations.append(Location(cid, time))
-            time += 2000
-
-        # Add unload and depot stops
-        locations.append(Location("unload", time))
-        time += 2000
-        locations.append(Location("depot", time))
-
-        vehicle_route = VehicleRoute(
-            VehicleState(
-                vehicle_id=vid,
-                capacity=vehicle_max_capacity,
-                distance_travelled=0,
-                current_location=Location("depot", start_time)
-            ),
-            Locations(locations),
-            start_time
-        )
-
-        vehicle_routes.append(vehicle_route)
-
-    return VehicleRoutes(vehicle_routes)
 
 
 def estimate_arrival_time(route: VehicleRoute, client: str, city_map: Map) -> Optional[int]:
@@ -288,22 +147,41 @@ def handle_dynamic_client_request(
 
 
 def create_vrp_batch_routes(file_name: str,
-                            period_number,
-                            vehicle_max_capacity,
-                            client_full_capacity,
-                            client_overflow_capacity,
-                            current_time,
-                            start_time,
-                            end_time):
-    vehicle_routes = create_batch_weekly_routes(period_number,
-                                                vehicle_max_capacity,
-                                                client_full_capacity,
-                                                client_overflow_capacity,
-                                                current_time,
-                                                start_time,
-                                                end_time,
-                                                read_client_ids(clients_param_file(period_number)),
-                                                read_vehicle_ids(vehicles_param_file(period_number)))
+                            period_number: int,
+                            client_overflow_capacity: int,
+                            client_contracts: List[ClientContract],
+                            vehicle_contracts: List[VehicleContract],
+                            collection_windows: List[CollectionWindow],
+                            route_states: Dict[int, Map]):
+
+    unload_time = 15 * 60  # 15 minutes
+    client_service_time = 10 * 60  # 10 minutes
+    max_unloads_per_trip = 10
+    max_vehicle_trips = 5
+
+    client_ids = set(read_client_ids(clients_param_file(period_number)))
+    client_contracts = list(filter(lambda cc: cc.client_id in client_ids, client_contracts))
+
+    vehicle_ids = set(read_vehicle_ids(vehicles_param_file(period_number)))
+    vehicle_contracts = list(filter(lambda vc: vc.vehicle_id in vehicle_ids, vehicle_contracts))
+
+    collection_windows = list(map(lambda window: (window.start_time, window.end_time,), collection_windows))
+    scheduled_routes = create_batch_weekly_routes(
+        client_contracts=client_contracts,
+        vehicle_contracts=vehicle_contracts,
+        maps=route_states,
+        service_client_sec=client_service_time,
+        unload_op_sec=unload_time,
+        time_grid_step_sec=3600,  # 1 hour
+        max_unload_copies_per_period=max_unloads_per_trip,
+        unload_fixed_penalty=0,
+        min_load_ratio_at_unload=0.1,
+        scheduling_windows=collection_windows,
+        fixed_snapshot_time=None,
+        max_periods_per_vehicle=max_vehicle_trips,
+    )
+
+    vehicle_routes = VehicleRoutes([sr.to_vehicle_route() for sr in scheduled_routes])
     csv_file_name = f"metric_vehicle_states_expected_{period_number}.csv"
     result_file = os.path.join(SCRIPT_DIR, "simulate", "model", file_name)
     result_csv_file = os.path.join(SCRIPT_DIR, "simulate", "metric", csv_file_name)
@@ -313,7 +191,11 @@ def create_vrp_batch_routes(file_name: str,
     write_output_ms(result_file, vehicle_routes.vehicle_routes)
 
 
-def server():
+def server(vehicle_capacity: int,
+           client_contracts: List[ClientContract],
+           vehicle_contracts: List[VehicleContract],
+           collection_windows: List[CollectionWindow],
+           route_states: Dict[int, Map]):
     while True:
         print("waiting ...")
         conn.accept(port)
@@ -341,14 +223,13 @@ def server():
 
                 file_name = result_batch_routes_file_name(period_number)
 
-                create_vrp_batch_routes(file_name,
-                                        period_number,
-                                        vehicle_max_capacity,
-                                        client_full_capacity,
-                                        client_overflow_capacity,
-                                        current_time,
-                                        start_time,
-                                        end_time)
+                create_vrp_batch_routes(file_name=file_name,
+                                        period_number=period_number,
+                                        client_overflow_capacity=client_overflow_capacity,
+                                        client_contracts=client_contracts,
+                                        vehicle_contracts=vehicle_contracts,
+                                        collection_windows=collection_windows,
+                                        route_states=route_states)
 
                 conn.send(stringEncode(f"{file_name}"))
                 print("batch routes creation finished")
@@ -391,7 +272,8 @@ def server():
                 current_time = args[1]
 
                 vehicle_routes = read_vehicle_routes(dynamic_request_current_routes_param_file(current_time))
-                route_update_group = read_route_update_group(apply_route_update_route_group_update_param_file(current_time))
+                route_update_group = read_route_update_group(
+                    apply_route_update_route_group_update_param_file(current_time))
                 # map = read_map_from_csv(dynamic_request_map_param_file(current_time))
 
                 result = apply_route_update(VehicleRoutes(vehicle_routes), route_update_group)
@@ -406,5 +288,116 @@ def server():
                 conn.send(stringEncode(f"unknown command '{command}'"))
 
 
+
+
+
+def init_collection_windows(out_path: str):
+    H = 3600
+    windows = []
+    # Day 1: [0, 8h)
+    windows.append((0, 8 * H))
+
+    # Days 2..7:
+    # 2nd window: [22h, 24h + 8h)
+    # 3rd window: [24h + 22h, 24h + 24h + 8h)
+    # ...
+    start = 22 * H
+    end = 24 * H + 8 * H
+    for _ in range(6):  # windows 2..7
+        windows.append((start, end))
+        start += 24 * H
+        end += 24 * H
+
+    with open(out_path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["start_time", "end_time"])
+        w.writerows(windows)
+
+def init_client_contracts(out_path: str, client_ids: List[str]) -> List[ClientContract]:
+    DAY = 24 * 60 * 60
+    WEEK = 7 * DAY
+
+    def _stable_day_seed(client_id: str) -> int:
+        """Stable 0..6 day seed from client_id (independent of Python hash randomization)."""
+        h = hashlib.sha1(client_id.encode("utf-8")).digest()
+        return int.from_bytes(h[:4], "big") % 7
+
+    def _distributed_days(start_day: int, k_days: int) -> List[int]:
+        """
+        Pick k distinct days in 0..6 starting at start_day, spaced about evenly.
+        Uses step ≈ round(7/k).
+        """
+        step = max(1, round(7 / k_days))
+        chosen = []
+        seen = set()
+        i = 0
+        while len(chosen) < k_days and i < 20:  # hard cap to be safe
+            d = (start_day + i * step) % 7
+            if d not in seen:
+                chosen.append(d)
+                seen.add(d)
+            i += 1
+        # If rounding caused duplicates and we didn’t fill, sweep forward by +1 until filled.
+        j = 0
+        while len(chosen) < k_days:
+            d = (start_day + j) % 7
+            if d not in seen:
+                chosen.append(d)
+                seen.add(d)
+            j += 1
+        return sorted(chosen)
+
+    def make_weekly_contracts_two_per_day_four_days(
+            clients: List[str],
+            capacity_per_collection: int,
+            week_start_epoch: int = 0,
+    ) -> List[ClientContract]:
+        """
+        For each client:
+          - choose 4 distinct days in the week (deterministically from client_id),
+          - add a full-day window [00:00, 24:00) for each chosen day,
+          - set num_collections=2 in each window.
+        """
+        out: List[ClientContract] = []
+        for cid in clients:
+            start_day = _stable_day_seed(cid)
+            days = _distributed_days(start_day, k_days=4)
+            windows = [
+                ClientContractWindow(
+                    start_time=week_start_epoch + d * DAY,
+                    end_time=week_start_epoch + (d + 1) * DAY,
+                    num_collections=2,
+                )
+                for d in days
+            ]
+            out.append(ClientContract(
+                client_id=cid,
+                collection_windows=windows,
+                capacity_per_collection=capacity_per_collection,
+            ))
+        return out
+
+    client_contracts =  ClientContracts(make_weekly_contracts_two_per_day_four_days(client_ids, 4000))
+    with open(out_path, "w", newline="") as f:
+        client_contracts.to_csv_fd(f)
+
+
+
 if __name__ == "__main__":
-    server()
+    vehicle_max_capacity = 20000  # dm3
+
+    with open(os.path.join(SCRIPT_DIR, "simulate", "inputs", "vehicle_contracts.csv"), newline='') as csvfile:
+        vehicle_contracts = VehicleContracts.from_csv_fd(csvfile, vehicle_max_capacity)
+
+    init_client_contracts(os.path.join(SCRIPT_DIR, "simulate", "inputs", "client_contracts.csv"), [f"c{i}" for i in range(1, 11)])
+    with open(os.path.join(SCRIPT_DIR, "simulate", "inputs", "client_contracts.csv"), newline='') as csvfile:
+        client_contracts = ClientContracts.from_csv_fd(csvfile)
+
+    init_collection_windows(os.path.join(SCRIPT_DIR, "simulate", "inputs", "collection_windows.csv"))
+    with open(os.path.join(SCRIPT_DIR, "simulate", "inputs", "collection_windows.csv"), newline='') as csvfile:
+        collection_windows = CollectionWindows.from_csv_fd(csvfile)
+
+    with open(os.path.join(SCRIPT_DIR, "route_states.csv"), newline='') as csvfile:
+        route_states = RouteStates.from_csv_fd(csvfile)
+
+    server(vehicle_max_capacity, client_contracts.contracts, vehicle_contracts.vehicle_contracts, collection_windows.collection_windows, route_states.route_states)

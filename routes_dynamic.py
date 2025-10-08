@@ -3,7 +3,7 @@ from copy import deepcopy
 from typing import List, Dict, Optional
 
 from datatype import Location, VehicleRoute, RouteUpdateGroup, \
-    VehicleRouteUpdate, ClientRequests, VehicleRoutes, Map, RouteUpdateResult, DynamicClientRequest, \
+    VehicleRouteUpdate, VehicleRoutes, Map, RouteUpdateResult, DynamicClientRequest, \
     DynamicClientRequests
 
 
