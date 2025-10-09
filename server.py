@@ -1,16 +1,20 @@
 import csv
 import hashlib
 import os
-from typing import List, Optional, Dict
+import time
+from typing import List, Dict
 
 from datatype import VehicleRoute, ClientRequest, VehicleRoutes, ClientRequests, Map, \
-    RouteKey, DynamicRequestResult, DynamicClientRequest, DynamicClientRequests, RouteUpdateGroup, ClientContract, \
+    DynamicRequestResult, DynamicClientRequest, DynamicClientRequests, RouteUpdateGroup, ClientContract, \
     VehicleContracts, ClientContracts, CollectionWindows, VehicleContract, CollectionWindow, RouteStates, \
     ClientContractWindow
 from pyCPN import PyCPN
 from pyEncodeDecode import stringEncode, stringDecode
-from routes_batch import create_batch_weekly_routes
+from routes_batch import create_batch_weekly_routes, ScheduledRoute
 from routes_dynamic import handle_dynamic_request, apply_route_update
+from setup import SERVICE_SECONDS, UNLOAD_SECONDS, VEHICLE_TRUNK_CAPACITY, USE_PRETRAINED_BATCH_MODEL, \
+    MAX_UNLOADS_PET_TRIP, MAX_VEHICLE_TRIPS, MAX_BATCH_MODEL_COMPUTE_TIME_SEC, TRAIN_BATCH_MODEL_ON_STARTUP
+from validation import validate_routes
 
 port = 9999
 conn = PyCPN()
@@ -97,30 +101,6 @@ def write_output_ms(result_file: str, tokens: List):
         f.writelines(f"{r.as_cpn_ms()}\n" for r in tokens)
 
 
-def estimate_arrival_time(route: VehicleRoute, client: str, city_map: Map) -> Optional[int]:
-    """
-    Estimates when the client will be served along the given route.
-    Returns the estimated time in seconds or None if client not found.
-    """
-    current_loc = route.state.current_location
-    total_time = 0
-
-    for loc in route.locations.locations:
-        key = RouteKey(loc_from=current_loc.id, loc_to=loc.id)
-        metadata = city_map.routes.get(key)
-        if metadata:
-            total_time += metadata.time
-        else:
-            total_time += 99999  # Large value if unknown
-
-        if loc == client:
-            return total_time
-
-        current_loc = loc
-
-    return None  # Client not found
-
-
 def handle_dynamic_client_request(
         period_number,
         vehicle_max_capacity,
@@ -146,40 +126,52 @@ def handle_dynamic_client_request(
         )
 
 
+def log_time():
+    def decorator(func):
+        def wrapper(*args, **kwargs):
+            start_time = time.time()
+            try:
+                result = func(*args, **kwargs)
+                return result
+            finally:
+                end_time = time.time()
+                elapsed_time = end_time - start_time
+                print(f"Function '{func.__name__}' executed in {elapsed_time:.2f} seconds")
+
+        return wrapper
+
+    return decorator
+
+
+@log_time()
 def create_vrp_batch_routes(file_name: str,
                             period_number: int,
-                            client_overflow_capacity: int,
                             client_contracts: List[ClientContract],
                             vehicle_contracts: List[VehicleContract],
                             collection_windows: List[CollectionWindow],
-                            route_states: Dict[int, Map]):
-
-    unload_time = 15 * 60  # 15 minutes
-    client_service_time = 10 * 60  # 10 minutes
-    max_unloads_per_trip = 10
-    max_vehicle_trips = 5
-
-    client_ids = set(read_client_ids(clients_param_file(period_number)))
-    client_contracts = list(filter(lambda cc: cc.client_id in client_ids, client_contracts))
-
-    vehicle_ids = set(read_vehicle_ids(vehicles_param_file(period_number)))
-    vehicle_contracts = list(filter(lambda vc: vc.vehicle_id in vehicle_ids, vehicle_contracts))
-
-    collection_windows = list(map(lambda window: (window.start_time, window.end_time,), collection_windows))
+                            route_states: Dict[int, Map]) -> List[ScheduledRoute]:
     scheduled_routes = create_batch_weekly_routes(
         client_contracts=client_contracts,
         vehicle_contracts=vehicle_contracts,
         maps=route_states,
-        service_client_sec=client_service_time,
-        unload_op_sec=unload_time,
+        service_client_sec=SERVICE_SECONDS,
+        unload_sec=UNLOAD_SECONDS,
         time_grid_step_sec=3600,  # 1 hour
-        max_unload_copies_per_period=max_unloads_per_trip,
+        max_unload_copies_per_period=MAX_UNLOADS_PET_TRIP,
         unload_fixed_penalty=0,
         min_load_ratio_at_unload=0.1,
-        scheduling_windows=collection_windows,
+        scheduling_windows=list(map(lambda window: (window.start_time, window.end_time,), collection_windows)),
         fixed_snapshot_time=None,
-        max_periods_per_vehicle=max_vehicle_trips,
+        max_periods_per_vehicle=MAX_VEHICLE_TRIPS,
+        max_time_sec=MAX_BATCH_MODEL_COMPUTE_TIME_SEC
     )
+
+    validate_routes(routes=scheduled_routes,
+                    client_contracts=client_contracts,
+                    vehicle_contracts=vehicle_contracts,
+                    service_client_sec=SERVICE_SECONDS,
+                    unload_op_sec=UNLOAD_SECONDS,
+                    scheduling_windows=collection_windows)
 
     vehicle_routes = VehicleRoutes([sr.to_vehicle_route() for sr in scheduled_routes])
     csv_file_name = f"metric_vehicle_states_expected_{period_number}.csv"
@@ -190,9 +182,10 @@ def create_vrp_batch_routes(file_name: str,
 
     write_output_ms(result_file, vehicle_routes.vehicle_routes)
 
+    return scheduled_routes
 
-def server(vehicle_capacity: int,
-           client_contracts: List[ClientContract],
+
+def server(client_contracts: List[ClientContract],
            vehicle_contracts: List[VehicleContract],
            collection_windows: List[CollectionWindow],
            route_states: Dict[int, Map]):
@@ -223,13 +216,18 @@ def server(vehicle_capacity: int,
 
                 file_name = result_batch_routes_file_name(period_number)
 
-                create_vrp_batch_routes(file_name=file_name,
-                                        period_number=period_number,
-                                        client_overflow_capacity=client_overflow_capacity,
-                                        client_contracts=client_contracts,
-                                        vehicle_contracts=vehicle_contracts,
-                                        collection_windows=collection_windows,
-                                        route_states=route_states)
+                if not USE_PRETRAINED_BATCH_MODEL:
+                    client_ids = set(read_client_ids(clients_param_file(period_number)))
+                    client_contracts = list(filter(lambda cc: cc.client_id in client_ids, client_contracts))
+                    vehicle_ids = set(read_vehicle_ids(vehicles_param_file(period_number)))
+                    vehicle_contracts = list(filter(lambda vc: vc.vehicle_id in vehicle_ids, vehicle_contracts))
+
+                    create_vrp_batch_routes(file_name=file_name,
+                                            period_number=period_number,
+                                            client_contracts=client_contracts,
+                                            vehicle_contracts=vehicle_contracts,
+                                            collection_windows=collection_windows,
+                                            route_states=route_states)
 
                 conn.send(stringEncode(f"{file_name}"))
                 print("batch routes creation finished")
@@ -288,9 +286,6 @@ def server(vehicle_capacity: int,
                 conn.send(stringEncode(f"unknown command '{command}'"))
 
 
-
-
-
 def init_collection_windows(out_path: str):
     H = 3600
     windows = []
@@ -312,6 +307,7 @@ def init_collection_windows(out_path: str):
         w = csv.writer(f)
         w.writerow(["start_time", "end_time"])
         w.writerows(windows)
+
 
 def init_client_contracts(out_path: str, client_ids: List[str]) -> List[ClientContract]:
     DAY = 24 * 60 * 60
@@ -377,19 +373,25 @@ def init_client_contracts(out_path: str, client_ids: List[str]) -> List[ClientCo
             ))
         return out
 
-    client_contracts =  ClientContracts(make_weekly_contracts_two_per_day_four_days(client_ids, 4000))
+    client_contracts = ClientContracts(make_weekly_contracts_two_per_day_four_days(client_ids, 4000))
     with open(out_path, "w", newline="") as f:
         client_contracts.to_csv_fd(f)
 
 
+def get_client_ids(locations_file: str) -> List[str]:
+    with open(locations_file, newline='') as csvfile:
+        reader = csv.DictReader(csvfile)
+        return [row["name"] for row in reader if row["name"] != "depot" and row["name"] != "unload"]
+
 
 if __name__ == "__main__":
-    vehicle_max_capacity = 20000  # dm3
+
+    client_ids = get_client_ids(os.path.join(SCRIPT_DIR, "locations.csv"))
 
     with open(os.path.join(SCRIPT_DIR, "simulate", "inputs", "vehicle_contracts.csv"), newline='') as csvfile:
-        vehicle_contracts = VehicleContracts.from_csv_fd(csvfile, vehicle_max_capacity)
+        vehicle_contracts = VehicleContracts.from_csv_fd(csvfile, VEHICLE_TRUNK_CAPACITY)
 
-    init_client_contracts(os.path.join(SCRIPT_DIR, "simulate", "inputs", "client_contracts.csv"), [f"c{i}" for i in range(1, 11)])
+    init_client_contracts(os.path.join(SCRIPT_DIR, "simulate", "inputs", "client_contracts.csv"), client_ids)
     with open(os.path.join(SCRIPT_DIR, "simulate", "inputs", "client_contracts.csv"), newline='') as csvfile:
         client_contracts = ClientContracts.from_csv_fd(csvfile)
 
@@ -400,4 +402,16 @@ if __name__ == "__main__":
     with open(os.path.join(SCRIPT_DIR, "route_states.csv"), newline='') as csvfile:
         route_states = RouteStates.from_csv_fd(csvfile)
 
-    server(vehicle_max_capacity, client_contracts.contracts, vehicle_contracts.vehicle_contracts, collection_windows.collection_windows, route_states.route_states)
+    if TRAIN_BATCH_MODEL_ON_STARTUP:
+        # pretrain routes on start
+        period_number = 1
+        file_name = result_batch_routes_file_name(period_number)
+        scheduled_routes = create_vrp_batch_routes(file_name=file_name,
+                                                   period_number=period_number,
+                                                   client_contracts=client_contracts.contracts,
+                                                   vehicle_contracts=vehicle_contracts.vehicle_contracts,
+                                                   collection_windows=collection_windows.collection_windows,
+                                                   route_states=route_states.route_states)
+
+    server(client_contracts.contracts, vehicle_contracts.vehicle_contracts, collection_windows.collection_windows,
+           route_states.route_states)

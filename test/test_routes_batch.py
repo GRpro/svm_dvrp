@@ -2,6 +2,8 @@
 import math
 import pytest
 
+from setup import SERVICE_SECONDS
+
 # Skip if OR-Tools is not installed
 pytest.importorskip("ortools")
 
@@ -15,9 +17,6 @@ from routes_batch import (
     ClientContractWindow, ClientContract, VehicleContract, ScheduledRoute, _interp_meta)
 
 # ----------------------- helpers -----------------------
-
-SVC_CLIENT = 8 * 60          # must match solver (480 s)
-UNLOAD_OPERATION = 12 * 60   # must match solver (720 s)
 
 def full_connectivity_map(nodes, time_sec=120, dist=1) -> Map:
     """Create a Map snapshot fully connecting every pair of nodes (except self)."""
@@ -167,9 +166,9 @@ def test_time_windows_respected(maps_night_day):
     assert set(leave_times.keys()) == {"c1", "c2", "c3"}
 
     # arrival = leave_at - service
-    assert (leave_times["c1"] - SVC_CLIENT) >= 1_000 and leave_times["c1"] <= 5_000
-    assert (leave_times["c2"] - SVC_CLIENT) >= 2_000 and leave_times["c2"] <= 6_000
-    assert (leave_times["c3"] - SVC_CLIENT) >= 3_000 and leave_times["c3"] <= 7_000
+    assert (leave_times["c1"] - SERVICE_SECONDS) >= 1_000 and leave_times["c1"] <= 5_000
+    assert (leave_times["c2"] - SERVICE_SECONDS) >= 2_000 and leave_times["c2"] <= 6_000
+    assert (leave_times["c3"] - SERVICE_SECONDS) >= 3_000 and leave_times["c3"] <= 7_000
 
 
 def test_min_rest_between_periods_enforced(maps_night_day):

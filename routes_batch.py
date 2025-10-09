@@ -5,7 +5,7 @@ from typing import Dict, List, Tuple, Optional
 import math
 from ortools.sat.python import cp_model
 
-# ----------------------------- Data models -----------------------------
+from setup import UNLOAD_SECONDS, SERVICE_SECONDS
 
 @dataclass
 class ScheduledRoute:
@@ -13,7 +13,23 @@ class ScheduledRoute:
     locations: List[Location]  # depot ... tasks/unloads ... depot
 
     def to_vehicle_route(self) -> VehicleRoute:
-        start_location, *future_locations = self.locations
+        # if found 2 sequential depots, then replace them with later depot
+        locations = []
+
+        i = 0
+        while i < len(self.locations):
+            cur = self.locations[i]
+
+            if i < len(locations) - 1:
+                next = self.locations[i+1]
+                if cur.id == "depot" and next.id == "depot":
+                    locations.append(next)
+                    i += 2
+                    continue
+            locations.append(cur)
+            i += 1
+
+        start_location, *future_locations = locations
         return VehicleRoute(
             state=VehicleState(
                 vehicle_id=self.vehicle_id,
@@ -31,12 +47,10 @@ class ScheduledRoute:
             version=1
         )
 
-# =============== Exceptions ===============
 
 class InfeasiblePlanError(Exception):
     """Raised when contracts + traffic + limits cannot be satisfied together."""
 
-# ------------------ Helpers ------------------
 
 @dataclass(frozen=True)
 class _Task:
@@ -243,8 +257,8 @@ def create_batch_weekly_routes(
     client_contracts: List[ClientContract],
     vehicle_contracts: List[VehicleContract],
     maps: Dict[int, Map],              # time→Map (arcs among {"depot","unload"}∪clients)
-    service_client_sec: int = 8 * 60,
-    unload_op_sec: int = 12 * 60,
+    service_client_sec: int = SERVICE_SECONDS,
+    unload_sec: int = UNLOAD_SECONDS,
     time_grid_step_sec: int = 3600,    # candidate period start grid
     max_unload_copies_per_period: int = 8,
     unload_fixed_penalty: int = 0,     # optional small cost to discourage extra unloads/periods
@@ -328,7 +342,7 @@ def create_batch_weekly_routes(
         for slot in candidate_slots_all:
             # must be able to finish at least UNLOAD(op)→DEPOT at the tail
             t_ud = _interp_meta(ts_sorted, maps, fixed_snapshot_time or slot, UNLOAD, DEPOT).time
-            if v.max_working_time < t_ud + unload_op_sec:
+            if v.max_working_time < t_ud + unload_sec:
                 continue
             if scheduling_windows:
                 # enforce the whole period fits in some scheduling window
@@ -372,7 +386,7 @@ def create_batch_weekly_routes(
                 continue
             svc_start = max(earliest_arrive, tsk.tw_start)
             t_cu = TT(p, tsk.client_id, UNLOAD)
-            finish = svc_start + service_client_sec + t_cu + unload_op_sec + t_ud
+            finish = svc_start + service_client_sec + t_cu + unload_sec + t_ud
             if finish <= end:
                 feasible[i][p] = True
                 period_tasks[p].append(i)
@@ -398,8 +412,8 @@ def create_batch_weekly_routes(
         else:
             min_sc = min_cu = min_uc = 0
         tail = TT(p, UNLOAD, DEPOT)
-        extra = max(0, periods[p].end - periods[p].slot - (min_sc + service_client_sec + min_cu + unload_op_sec + tail))
-        need_time = extra // max(1, (min_uc + service_client_sec + min_cu + unload_op_sec))
+        extra = max(0, periods[p].end - periods[p].slot - (min_sc + service_client_sec + min_cu + unload_sec + tail))
+        need_time = extra // max(1, (min_uc + service_client_sec + min_cu + unload_sec))
         return max(0, min(max_unload_copies_per_period, max(need_vol, need_time)))
     Kp = [bound_unloads(p) for p in range(P)]
 
@@ -439,13 +453,13 @@ def create_batch_weekly_routes(
             ea = slot + TT(p, DEPOT, tasks[i].client_id)
             if ea <= (tasks[i].tw_end - service_client_sec):
                 svc_start = max(ea, tasks[i].tw_start)
-                finish = svc_start + service_client_sec + TT(p, tasks[i].client_id, UNLOAD) + unload_op_sec + TT(p, UNLOAD, DEPOT)
+                finish = svc_start + service_client_sec + TT(p, tasks[i].client_id, UNLOAD) + unload_sec + TT(p, UNLOAD, DEPOT)
                 if finish <= end:
                     X_sC[i][p] = m.NewBoolVar(f"X_sC_i{i}_p{p}")
 
         # Client→Client (conservative necessary prefilter)
         for i in period_tasks[p]:
-            tail = TT(p, tasks[i].client_id, UNLOAD) + unload_op_sec + TT(p, UNLOAD, DEPOT)
+            tail = TT(p, tasks[i].client_id, UNLOAD) + unload_sec + TT(p, UNLOAD, DEPOT)
             latest_service_i = end - (service_client_sec + tail)
             if latest_service_i < tasks[i].tw_start:
                 continue
@@ -537,8 +551,8 @@ def create_batch_weekly_routes(
                     m.Add(T_C[j][p] >= T_C[i][p] + svc + TT(p, tasks[i].client_id, tasks[j].client_id)
                           - M*(1 - X_CC[i][j][p]))
             for d in range(Kp[p]):
-                m.Add(T_U[p][d] >= T_C[i][p] + svc + TT(p, tasks[i].client_id, UNLOAD) + unload_op_sec
-                      - M*(1 - X_CU[i][p][d]))
+                m.Add(T_U[p][d] >= T_C[i][p] + svc + TT(p, tasks[i].client_id, UNLOAD) + unload_sec
+                      - M * (1 - X_CU[i][p][d]))
         # U→C and final U→DEPOT
         for d in range(Kp[p]):
             for idx, j in enumerate(period_tasks[p]):
@@ -609,6 +623,9 @@ def create_batch_weekly_routes(
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds   = float(max_time_sec)
     solver.parameters.num_search_workers    = int(max(1, num_workers))
+    solver.parameters.random_seed = 123456789  # any fixed int
+    solver.parameters.randomize_search = False  # disable internal randomization
+
     solver.parameters.log_search_progress   = bool(log_search)
     status = solver.Solve(m)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
