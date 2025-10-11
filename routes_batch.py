@@ -13,23 +13,27 @@ class ScheduledRoute:
     locations: List[Location]  # depot ... tasks/unloads ... depot
 
     def to_vehicle_route(self) -> VehicleRoute:
-        # if found 2 sequential depots, then replace them with later depot
-        locations = []
+        """
+        Collapse consecutive 'depot' locations:
+          [..., 'unload', 'depot', 'depot', ...]  ->  [..., 'unload', 'depot', ...]
+        keeping the *last* depot in each consecutive block so that the 'end-of-period' depot
+        is dropped and only the 'start-of-next-period' depot remains.
+        """
+        if not self.locations:
+            raise ValueError("ScheduledRoute has no locations")
 
-        i = 0
-        while i < len(self.locations):
-            cur = self.locations[i]
+        cleaned: List[Location] = []
+        for loc in self.locations:
+            if loc.id == "depot" and cleaned and cleaned[-1].id == "depot":
+                # Replace the previous depot with the newer one (later timestamp).
+                cleaned[-1] = loc
+            else:
+                cleaned.append(loc)
 
-            if i < len(locations) - 1:
-                next = self.locations[i+1]
-                if cur.id == "depot" and next.id == "depot":
-                    locations.append(next)
-                    i += 2
-                    continue
-            locations.append(cur)
-            i += 1
+        # Build VehicleRoute: first location is current state, the rest are future stops
+        start_location = cleaned[0]
+        future_locations = cleaned[1:]
 
-        start_location, *future_locations = locations
         return VehicleRoute(
             state=VehicleState(
                 vehicle_id=self.vehicle_id,
@@ -38,13 +42,13 @@ class ScheduledRoute:
                 current_location=Location(
                     id=start_location.id,
                     leave_at=start_location.leave_at
-                )
+                ),
             ),
-            locations=Locations(locations=[
-                Location(id=loc.id, leave_at=loc.leave_at) for loc in future_locations
-            ]),
+            locations=Locations(
+                locations=[Location(id=l.id, leave_at=l.leave_at) for l in future_locations]
+            ),
             timestamp=start_location.leave_at,
-            version=1
+            version=1,
         )
 
 

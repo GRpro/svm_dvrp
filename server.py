@@ -377,6 +377,8 @@ def init_client_contracts(out_path: str, client_ids: List[str]) -> List[ClientCo
     with open(out_path, "w", newline="") as f:
         client_contracts.to_csv_fd(f)
 
+    return client_contracts.contracts
+
 
 def get_client_ids(locations_file: str) -> List[str]:
     with open(locations_file, newline='') as csvfile:
