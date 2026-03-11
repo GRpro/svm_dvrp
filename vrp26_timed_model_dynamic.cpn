@@ -249,7 +249,7 @@
                         </id>
                     </alias>
                     <layout>
-                        colset CLIENT = STRING timed declare input_ms;
+                        colset CLIENT = STRING timed;
                     </layout>
                 </color>
                 <color id='ID7581843652'>
@@ -313,7 +313,7 @@
                         </id>
                     </alias>
                     <layout>
-                        colset VEHICLE_ID = STRING timed declared input_ms;
+                        colset VEHICLE_ID = STRING timed;
                     </layout>
                 </color>
                 <color id='ID8688925687'>
@@ -440,7 +440,7 @@
                         </recordfield>
                     </record>
                     <layout>
-                        colset CLIENT_STATE = record id:STRING * cap:CLIENT_CAPACITY timed declare input_ms;
+                        colset CLIENT_STATE = record id:STRING * cap:CLIENT_CAPACITY timed;
                     </layout>
                 </color>
                 <color id='ID7717614719'>
@@ -678,7 +678,7 @@
                         </recordfield>
                     </record>
                     <layout>
-                        colset ROUTE = record from:STRING * to:STRING * e_time:TIME * e_dist:INT timed declare input_ms, output_col;
+                        colset ROUTE = record from:STRING * to:STRING * e_time:TIME * e_dist:INT timed;
                     </layout>
                 </color>
                 <color id='ID4707024529'>

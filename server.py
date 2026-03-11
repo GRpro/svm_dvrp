@@ -1,13 +1,7 @@
-import csv
-import hashlib
 import os
 import time
-from typing import List, Dict
 
-from datatype import VehicleRoute, ClientRequest, VehicleRoutes, ClientRequests, Map, \
-    DynamicRequestResult, DynamicClientRequest, DynamicClientRequests, RouteUpdateGroup, ClientContract, \
-    VehicleContracts, ClientContracts, CollectionWindows, VehicleContract, CollectionWindow, RouteStates, \
-    ClientContractWindow
+from datatype import *
 from pyCPN import PyCPN
 from pyEncodeDecode import stringEncode, stringDecode
 from routes_batch import create_batch_weekly_routes, ScheduledRoute
@@ -284,106 +278,6 @@ def server(client_contracts: List[ClientContract],
                 print("apply route update handling finished")
             else:
                 conn.send(stringEncode(f"unknown command '{command}'"))
-
-
-def init_collection_windows(out_path: str):
-    H = 3600
-    windows = []
-    # Day 1: [0, 8h)
-    windows.append((0, 8 * H))
-
-    # Days 2..7:
-    # 2nd window: [22h, 24h + 8h)
-    # 3rd window: [24h + 22h, 24h + 24h + 8h)
-    # ...
-    start = 22 * H
-    end = 24 * H + 8 * H
-    for _ in range(6):  # windows 2..7
-        windows.append((start, end))
-        start += 24 * H
-        end += 24 * H
-
-    with open(out_path, "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["start_time", "end_time"])
-        w.writerows(windows)
-
-
-def init_client_contracts(out_path: str, client_ids: List[str]) -> List[ClientContract]:
-    DAY = 24 * 60 * 60
-    WEEK = 7 * DAY
-
-    def _stable_day_seed(client_id: str) -> int:
-        """Stable 0..6 day seed from client_id (independent of Python hash randomization)."""
-        h = hashlib.sha1(client_id.encode("utf-8")).digest()
-        return int.from_bytes(h[:4], "big") % 7
-
-    def _distributed_days(start_day: int, k_days: int) -> List[int]:
-        """
-        Pick k distinct days in 0..6 starting at start_day, spaced about evenly.
-        Uses step ≈ round(7/k).
-        """
-        step = max(1, round(7 / k_days))
-        chosen = []
-        seen = set()
-        i = 0
-        while len(chosen) < k_days and i < 20:  # hard cap to be safe
-            d = (start_day + i * step) % 7
-            if d not in seen:
-                chosen.append(d)
-                seen.add(d)
-            i += 1
-        # If rounding caused duplicates and we didn’t fill, sweep forward by +1 until filled.
-        j = 0
-        while len(chosen) < k_days:
-            d = (start_day + j) % 7
-            if d not in seen:
-                chosen.append(d)
-                seen.add(d)
-            j += 1
-        return sorted(chosen)
-
-    def make_weekly_contracts_two_per_day_four_days(
-            clients: List[str],
-            capacity_per_collection: int,
-            week_start_epoch: int = 0,
-    ) -> List[ClientContract]:
-        """
-        For each client:
-          - choose 4 distinct days in the week (deterministically from client_id),
-          - add a full-day window [00:00, 24:00) for each chosen day,
-          - set num_collections=2 in each window.
-        """
-        out: List[ClientContract] = []
-        for cid in clients:
-            start_day = _stable_day_seed(cid)
-            days = _distributed_days(start_day, k_days=4)
-            windows = [
-                ClientContractWindow(
-                    start_time=week_start_epoch + d * DAY,
-                    end_time=week_start_epoch + (d + 1) * DAY,
-                    num_collections=2,
-                )
-                for d in days
-            ]
-            out.append(ClientContract(
-                client_id=cid,
-                collection_windows=windows,
-                capacity_per_collection=capacity_per_collection,
-            ))
-        return out
-
-    client_contracts = ClientContracts(make_weekly_contracts_two_per_day_four_days(client_ids, 4000))
-    with open(out_path, "w", newline="") as f:
-        client_contracts.to_csv_fd(f)
-
-    return client_contracts.contracts
-
-
-def get_client_ids(locations_file: str) -> List[str]:
-    with open(locations_file, newline='') as csvfile:
-        reader = csv.DictReader(csvfile)
-        return [row["name"] for row in reader if row["name"] != "depot" and row["name"] != "unload"]
 
 
 if __name__ == "__main__":
