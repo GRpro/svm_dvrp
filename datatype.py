@@ -3,6 +3,100 @@ from dataclasses import dataclass, field
 from typing import List, Dict, Optional
 
 
+def _clean_cpn_token(s: str) -> str:
+    s = s.strip()
+    if '`' in s:
+        s = s.split('`', 1)[1].strip()
+    if (s.startswith('"') and s.endswith('"')) or (s.startswith("'") and s.endswith("'")):
+        s = s[1:-1]
+    return s
+
+
+def _split_top_level(s: str, sep: str = ',') -> List[str]:
+    parts: List[str] = []
+    current = ""
+    depth = 0
+    for char in s:
+        if char in '{[(':
+            depth += 1
+        elif char in '}])':
+            depth -= 1
+        if char == sep and depth == 0:
+            parts.append(current)
+            current = ""
+        else:
+            current += char
+    parts.append(current)
+    return parts
+
+
+def _parse_location_record(record_str: str) -> 'Location':
+    record_str = _clean_cpn_token(record_str)
+    while record_str.startswith('{') and record_str.endswith('}'):
+        record_str = record_str[1:-1].strip()
+    fields = {}
+    for part in _split_top_level(record_str):
+        part = part.strip()
+        if not part or '=' not in part:
+            continue
+        key, value = part.split('=', 1)
+        fields[key.strip()] = _clean_cpn_token(value.strip())
+    return Location(id=fields["id"], leave_at=int(fields["leave_at"]))
+
+
+def _parse_vehicle_state_record(record_str: str) -> 'VehicleState':
+    record_str = _clean_cpn_token(record_str)
+    while record_str.startswith('{') and record_str.endswith('}'):
+        record_str = record_str[1:-1].strip()
+    fields: Dict[str, str] = {}
+    loc_record = None
+    for part in _split_top_level(record_str):
+        part = part.strip()
+        if not part or '=' not in part:
+            continue
+        key, value = part.split('=', 1)
+        key = key.strip()
+        value = value.strip()
+        if key == "loc":
+            loc_record = value
+        else:
+            fields[key] = _clean_cpn_token(value)
+    if loc_record is None:
+        raise ValueError("vehicle state record missing loc field")
+    return VehicleState(
+        vehicle_id=fields["id"],
+        capacity=int(fields["cap"]),
+        distance_travelled=int(fields["dist_trvl"]),
+        current_location=_parse_location_record(loc_record),
+    )
+
+
+def _parse_locations_list(list_str: str) -> 'Locations':
+    list_str = list_str.strip()
+    if not list_str.startswith('[') or not list_str.endswith(']'):
+        raise ValueError(f"expected locations list, got: {list_str[:40]}...")
+    inner = list_str[1:-1].strip()
+    if not inner:
+        return Locations(locations=[])
+    locations: List[Location] = []
+    current = ""
+    depth = 0
+    for char in inner:
+        if char == '{':
+            depth += 1
+        elif char == '}':
+            depth -= 1
+        if char == ',' and depth == 0:
+            if current.strip():
+                locations.append(_parse_location_record(current))
+            current = ""
+        else:
+            current += char
+    if current.strip():
+        locations.append(_parse_location_record(current))
+    return Locations(locations=locations)
+
+
 @dataclass
 class Location:
     id: str
@@ -206,6 +300,41 @@ class VehicleRoute:
 
     def as_cpn_ms(self):
         return f'1`{self.as_cpn()}@{self.timestamp}'
+
+    @classmethod
+    def from_cpn_ms(cls, line: str) -> 'VehicleRoute':
+        line = line.strip()
+        if not line:
+            raise ValueError("empty vehicle route line")
+
+        if '`' in line:
+            line = line.split('`', 1)[1].strip()
+
+        if '@' in line:
+            val_str, ts_str = line.rsplit('@', 1)
+            timestamp = int(ts_str.strip())
+        else:
+            val_str = line
+            timestamp = 0
+
+        val_str = val_str.strip()
+        if not val_str.startswith('(') or not val_str.endswith(')'):
+            raise ValueError(f"expected product tuple, got: {val_str[:40]}...")
+        inner = val_str[1:-1].strip()
+        parts = _split_top_level(inner)
+        if len(parts) != 3:
+            raise ValueError(f"expected 3 product fields, got {len(parts)}")
+
+        state = _parse_vehicle_state_record(parts[0])
+        locations = _parse_locations_list(parts[1])
+        version = int(_clean_cpn_token(parts[2]))
+
+        return cls(
+            state=state,
+            locations=locations,
+            timestamp=timestamp,
+            version=version,
+        )
 
 
 @dataclass

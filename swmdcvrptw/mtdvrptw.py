@@ -1,123 +1,126 @@
+"""VRP timed CPN — Streamlit entrypoint and net builder."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+# Streamlit puts this file's directory on sys.path, not the repo root.
+# Domain modules (datatype, sim_user, …) live one level up.
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
 from typing import Dict
+import os
+import csv
+from time import time
 
 from cpnpy.simulation.simu import simulate_until_deadlock
-from cpnpy.visualization import visualizer
+from cpnpy.visualization.streamlit import CPNStreamlitVisualizer, SimulationRuntime
 
 from cpnpy.cpn.colorsets import ColorSetParser
 from cpnpy.cpn.cpn_imp import EvaluationContext, CPN, Marking, Place, Transition, Arc
 
-
-def load_definitions_from_xml(cpn):
-    with open("../../../xml_to_json.json", "r") as f:
-        import json
-
-        data = json.load(f)
-
-        # ---------------------------------------------------------
-        # 3. Places
-        # ---------------------------------------------------------
-    place_objs: Dict[str, Place] = {}
-
-    for p in data.get("places", []):
-        name = p["name"]
-        cs_name = p["colorSet"]
-        cs = colorsets[cs_name]  # will raise if unknown – good sanity check
-
-        place = Place(name, cs)
-        cpn.add_place(place)
-
-        print(f"place_objs['{name}'] = Place('{name}', colorsets['{cs_name}'])")
-        print(f"cpn.add_place(place_objs['{name}'])")
-
-        place_objs[name] = place
-
-    # ---------------------------------------------------------
-    # 4. Transitions
-    # ---------------------------------------------------------
-    trans_objs: Dict[str, Transition] = {}
-
-    for t in data.get("transitions", []):
-        t_name = t["name"]
-        guard = (t.get("guard") or "").strip()
-        if guard == "":
-            guard = None  # nicer for cpnpy if no guard
-
-        variables = set()
-
-        # input arcs
-        for a in t.get("inArcs", []):
-            expr = (a.get("expression") or "").strip()
-            variables.add(expr)
-
-        delay = t.get("transitionDelay", 0)
-
-        action = t.get("action") or None
-
-        tr = Transition(
-            t_name,
-            guard=guard,
-            variables=list(variables),
-            action=action,
-            transition_delay=delay,
-        )
-        cpn.add_transition(tr)
-
-        print(f"trans_objs['{t_name}'] = {tr}")
-        print(f"cpn.add_transition(trans_objs['{t_name}'])")
-
-        trans_objs[t_name] = tr
-
-    # ---------------------------------------------------------
-    # 5. Arcs
-    # ---------------------------------------------------------
-    for t in data.get("transitions", []):
-        t_name = t["name"]
-        tr = trans_objs[t_name]
-
-        # input arcs
-        for a in t.get("inArcs", []):
-            p_name = a["place"]
-            expr = (a.get("expression") or "").strip()
-            p = place_objs[p_name]
-            arc = Arc(p, tr, expr)
-            cpn.add_arc(arc)
-
-            cur_variables = set(tr.variables)
-            cur_variables.add(expr)
-            tr.variables = list(cur_variables)
-            # trans_objs[t_name] = tr
-
-            print(
-                f"cpn.add_arc(Arc(source=place_objs['{p_name}'], target=trans_objs['{t_name}'], expression='{expr}'))")
-
-        # output arcs
-        for a in t.get("outArcs", []):
-            p_name = a["place"]
-            expr = (a.get("expression") or "").strip()
-            p = place_objs[p_name]
-            arc = Arc(tr, p, expr)
-            cpn.add_arc(arc)
-
-            print(
-                f"cpn.add_arc(Arc(source=trans_objs['{t_name}'], target=place_objs['{p_name}'], expression='{expr}'))")
-
-    # ---------------------------------------------------------
-    # 6. Initial marking
-    # ---------------------------------------------------------
-    init = data.get("initialMarking", {})
-    for p_name, info in init.items():
-        tokens = info.get("tokens", [])
-        # We ignore timestamps here; if you want them, you can extend this
-        # with a custom setter that attaches timestamps to each token.
-        if tokens:
-            marking.set_tokens(p_name, tokens)
-
-            print(f"marking.set_tokens('{p_name}', {tokens})")
-
-    return place_objs, trans_objs
+from datatype import (
+    ClientContracts,
+    ClientRequest,
+    CollectionWindows,
+    DynamicClientRequest,
+    DynamicClientRequests,
+    Location,
+    Locations,
+    Map,
+    RouteKey,
+    RouteMetadata,
+    RouteStates,
+    RouteUpdateGroup,
+    VehicleContracts,
+    VehicleRoute,
+    VehicleRoutes,
+    VehicleRouteUpdate,
+    VehicleState,
+    get_client_ids,
+    init_client_contracts,
+    init_collection_windows,
+)
+from routes_batch import create_batch_weekly_routes
+from routes_dynamic import apply_route_update, handle_dynamic_request
+from setup import (
+    MAX_BATCH_MODEL_COMPUTE_TIME_SEC,
+    MAX_UNLOADS_PET_TRIP,
+    MAX_VEHICLE_TRIPS,
+    SERVICE_SECONDS,
+    UNLOAD_SECONDS,
+    USE_PRETRAINED_BATCH_MODEL,
+    VEHICLE_TRUNK_CAPACITY,
+)
+from sim_user import (
+    P_HIGH_0,
+    P_HIGH_1,
+    P_HIGH_2,
+    P_HIGH_3,
+    P_LOW,
+    P_NORMAL,
+    client_cap_full,
+    client_cap_overflow,
+    dynamic_enabled,
+    find_client_state,
+    find_route,
+    input_path_batch_routes,
+    input_path_client_states,
+    input_path_clients,
+    input_path_map,
+    input_path_vehicles,
+    output_path_batch_model_param_clients,
+    output_path_batch_model_param_vehicles,
+    output_path_metric_client_served,
+    output_path_metric_client_states,
+    output_path_metric_drive_routes,
+    output_path_metric_vehicle_states,
+    output_path_metric_vehicle_unloads,
+    parse_client_line,
+    parse_client_state_timed_ms,
+    parse_partition_timed_ms,
+    parse_route_line,
+    parse_vehicle_id_ms,
+    read_batch_routes_from_file,
+    sensor_measure_period,
+    update_client_states,
+    update_route_map,
+    vehicle_cap_max,
+    write_clients_to_file,
+    write_metric_client_served_to_file,
+    write_metric_client_states_to_file,
+    write_metric_drive_routes_to_file,
+    write_metric_vehicle_states_to_file,
+    write_metric_vehicle_unloads_to_file,
+    write_vehicles_to_file,
+)
+from swmdcvrptw import cpn_tokens
 
 
-def execute(user_code):
+def build_net(user_code):
+    _sim_time = [0]
+
+    def sim_time():
+        return _sim_time[0]
+
+    time = sim_time
+
+    # Bind adapter helpers as locals so nested actions close over them
+    # (cpnpy rebinds action __globals__ to EvaluationContext.env).
+    vehicle_route_product_token = cpn_tokens.vehicle_route_product_token
+    vehicle_route_product_parts = cpn_tokens.vehicle_route_product_parts
+    dynamic_client_request_product_token = cpn_tokens.dynamic_client_request_product_token
+    dynamic_client_request_product_parts = cpn_tokens.dynamic_client_request_product_parts
+    tokens_to_vehicle_routes = cpn_tokens.tokens_to_vehicle_routes
+    vehicle_routes_to_tokens = cpn_tokens.vehicle_routes_to_tokens
+    dcr_to_token = cpn_tokens.dcr_to_token
+    current_routes_remove = cpn_tokens.current_routes_remove
+    current_routes_find = cpn_tokens.current_routes_find
+    current_routes_upsert = cpn_tokens.current_routes_upsert
+    delay_at_location = cpn_tokens.delay_at_location
 
     cs_definitions = """
     colset UNIT = unit;
@@ -182,7 +185,66 @@ def execute(user_code):
 
     colorsets = parser.parse_definitions(cs_definitions)
 
+    # Path Configuration (ensure absolute paths)
+    PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+    # Load and initialize data structures
+    loc_file = os.path.join(PROJECT_ROOT, "locations.csv")
+    client_ids = get_client_ids(loc_file)
+
+    v_contracts_file = os.path.join(PROJECT_ROOT, "simulate", "inputs", "vehicle_contracts.csv")
+    with open(v_contracts_file, newline='') as csvfile:
+        vc_obj = VehicleContracts.from_csv_fd(csvfile, VEHICLE_TRUNK_CAPACITY)
+        loaded_vehicle_contracts = vc_obj.vehicle_contracts
+
+    c_contracts_file = os.path.join(PROJECT_ROOT, "simulate", "inputs", "client_contracts.csv")
+    init_client_contracts(c_contracts_file, client_ids)
+    with open(c_contracts_file, newline='') as csvfile:
+        cc_obj = ClientContracts.from_csv_fd(csvfile)
+        loaded_client_contracts = cc_obj.contracts
+
+    c_windows_file = os.path.join(PROJECT_ROOT, "simulate", "inputs", "collection_windows.csv")
+    init_collection_windows(c_windows_file)
+    with open(c_windows_file, newline='') as csvfile:
+        cw_obj = CollectionWindows.from_csv_fd(csvfile)
+        loaded_collection_windows = cw_obj.collection_windows
+
+    r_states_file = os.path.join(PROJECT_ROOT, "route_states.csv")
+    with open(r_states_file, newline='') as csvfile:
+        rs_obj = RouteStates.from_csv_fd(csvfile)
+        loaded_route_states = rs_obj.route_states
+
+    # Sim-run state stays on the user module (mutable); token adapters stay local closures.
+    user_code.loaded_client_contracts = loaded_client_contracts
+    user_code.loaded_vehicle_contracts = loaded_vehicle_contracts
+    user_code.loaded_collection_windows = loaded_collection_windows
+    user_code.loaded_route_states = loaded_route_states
+
+    metric_client_state = []
+    metric_vehicle_state = []
+    metric_drive_route = []
+    metric_vehicle_unloads = []
+    metric_client_served = []
+    metric_client_request_sensor = []
+    metric_client_request = []
+    handled_dynamic_client_requests = []
+
     context = EvaluationContext(user_code=user_code)
+    context.env["handled_dynamic_client_requests"] = handled_dynamic_client_requests
+    context.env["metric_client_request_sensor"] = metric_client_request_sensor
+    context.env["metric_client_state"] = metric_client_state
+    context.env["metric_vehicle_state"] = metric_vehicle_state
+    context.env["metric_drive_route"] = metric_drive_route
+    context.env["metric_vehicle_unloads"] = metric_vehicle_unloads
+    context.env["metric_client_served"] = metric_client_served
+    context.env["metric_client_request"] = metric_client_request
+    # Mutable box so Reset can sync wall-clock with restored marking.global_clock.
+    context.env["_sim_time"] = _sim_time
+    context.env["time"] = sim_time
+
+    # Fail loud if required mutable sim state is missing on the user module.
+    if not hasattr(user_code, "batch_routes"):
+        raise AttributeError("user_code.batch_routes is required")
 
     cpn = CPN()
     marking = Marking()
@@ -244,10 +306,10 @@ def execute(user_code):
     cpn.add_place(place_objs['execute_route.Depot'])
     place_objs['execute_route.Waiting'] = Place('execute_route.Waiting', colorsets['VEHICLE_ROUTE'])
     cpn.add_place(place_objs['execute_route.Waiting'])
-    place_objs['execute_route.Metric'] = Place('execute_route.Metric', colorsets['VEHICLE_ROUTE'])
-    cpn.add_place(place_objs['execute_route.Metric'])
-    place_objs['execute_route.Metric'] = Place('execute_route.Metric', colorsets['SERVED_CLIENT'])
-    cpn.add_place(place_objs['execute_route.Metric'])
+    place_objs['execute_route.Metric_VR'] = Place('execute_route.Metric_VR', colorsets['VEHICLE_ROUTE'])
+    cpn.add_place(place_objs['execute_route.Metric_VR'])
+    place_objs['execute_route.Metric_SC'] = Place('execute_route.Metric_SC', colorsets['SERVED_CLIENT'])
+    cpn.add_place(place_objs['execute_route.Metric_SC'])
     place_objs['dynamic_algorithm.RouteUpdateGroup'] = Place('dynamic_algorithm.RouteUpdateGroup',
                                                              colorsets['ROUTE_UPDATE_GROUP'])
     cpn.add_place(place_objs['dynamic_algorithm.RouteUpdateGroup'])
@@ -270,6 +332,8 @@ def execute(user_code):
     cpn.add_place(place_objs['init_vehicles.Init'])
     place_objs['scheduler.PeriodBegin'] = Place('scheduler.PeriodBegin', colorsets['TOKEN'])
     cpn.add_place(place_objs['scheduler.PeriodBegin'])
+    place_objs['scheduler.ThisPeriod'] = Place('scheduler.ThisPeriod', colorsets['E'])
+    cpn.add_place(place_objs['scheduler.ThisPeriod'])
     place_objs['scheduler.DynamicRequestPermit'] = Place('scheduler.DynamicRequestPermit', colorsets['TOKEN'])
     cpn.add_place(place_objs['scheduler.DynamicRequestPermit'])
     place_objs['scheduler.Period'] = Place('scheduler.Period', colorsets['TOKEN'])
@@ -288,772 +352,706 @@ def execute(user_code):
     trans_objs['main.AddClient'] = Transition(name='main.AddClient', guard=None, variables=['c_sts', 'cs', 'c'],
                                               action=None, transition_delay=0)
     cpn.add_transition(trans_objs['main.AddClient'])
+    def action_set_state(inp, out):
+        c_st = inp.c_st
+        c_sts = inp.c_sts
+        new_client_states, updated_state = update_client_states(c_st, c_sts)
+        is_full = updated_state["cap"] >= client_cap_full
+        is_overflow = updated_state["cap"] >= client_cap_overflow
+
+        metric = {
+            "c_id": updated_state["id"],
+            "s_time": time(),
+            "cap": updated_state["cap"],
+            "full": is_full,
+            "overflow": is_overflow,
+        }
+
+        # Python: append to global list
+        metric_client_state.append(metric)
+
+        # Provide value for output variable used in arc inscription
+        out.cs_new = new_client_states
+
     trans_objs['main.SetState'] = Transition(name='main.SetState', guard=None, variables=['c_st', 'c_sts'],
-                                             action="""
-                                            new_client_states, updated_state = update_client_states(c_st, c_sts)
-                                            is_full = updated_state["cap"] >= client_cap_full
-                                            is_overflow = updated_state["cap"] >= client_cap_overflow
-                                            
-                                            metric = {
-                                                "c_id": updated_state["id"],
-                                                "s_time": time(),
-                                                "cap": updated_state["cap"],
-                                                "full": is_full,
-                                                "overflow": is_overflow,
-                                            }
-                                            
-                                            # CPN ML: metric_client_state := !metric_client_state ^^ [metric]
-                                            # Python: append to global list
-                                            metric_client_state.append(metric)
-                                            
-                                            # Provide value for output variable used in arc inscription
-                                            c_sts_new = new_client_states
-                                            """,
-                                             # 'input(c_st, c_sts)\noutput(c_sts_new)\naction\nlet\n  val (new_client_states, updated_state) = update_client_states(c_st, c_sts)\n  val is_full = #cap updated_state >= client_cap_full\n  val is_overflow = #cap updated_state >= client_cap_overflow\nin\n  let\n    val metric = {c_id = #id updated_state, s_time = time(), cap = #cap updated_state, full = is_full, overflow = is_overflow}\n    val _ = metric_client_state := !metric_client_state ^^ [metric]\n  in\n    new_client_states\n  end\nend',
+                                             action=action_set_state,
+                                             priority=P_HIGH_2,
                                              transition_delay=0)
     cpn.add_transition(trans_objs['main.SetState'])
-    trans_objs['main.MergeRequests'] = Transition(name='main.MergeRequests', guard='cr.c_id == cr1.c_id',
-                                                  variables=['cr', 'cr1'],
-                                                  action="""
-min_r_time = cr["r_time"] if cr["r_time"] < cr1["r_time"] else cr1["r_time"]
-merged_overflow = bool(cr["overflow"]) or bool(cr1["overflow"])
+    def action_merge_requests(inp, out):
+        cr = inp.cr
+        cr1 = inp.cr1
+        min_r_time = cr["r_time"] if cr["r_time"] < cr1["r_time"] else cr1["r_time"]
+        merged_overflow = bool(cr["overflow"]) or bool(cr1["overflow"])
 
-cr2 = {
-    "c_id": cr["c_id"],
-    "r_time": min_r_time,
-    "overflow": merged_overflow,
-}
-""",  # 'input(cr, cr1);\noutput(cr2);\naction\nlet\n  val min_r_time = if #r_time cr < #r_time cr1 then #r_time cr else #r_time cr1\n  val merged_overflow = #overflow cr orelse #overflow cr1\nin\n  {c_id = #c_id cr, r_time = min_r_time, overflow = merged_overflow}\nend',
+        out.cr2 = {
+            "c_id": cr["c_id"],
+            "r_time": min_r_time,
+            "overflow": merged_overflow,
+        }
+
+    trans_objs['main.MergeRequests'] = Transition(name='main.MergeRequests', guard='cr["c_id"] == cr1["c_id"]',
+                                                  variables=['cr', 'cr1'],
+                                                  action=action_merge_requests,
+                                                  priority=P_HIGH_1,
                                                   transition_delay=0)
     cpn.add_transition(trans_objs['main.MergeRequests'])
     trans_objs['main.UpdateRoute'] = Transition(name='main.UpdateRoute', guard=None, variables=['rt', 'rts'],
                                                 action=None, transition_delay=0)
     cpn.add_transition(trans_objs['main.UpdateRoute'])
-    trans_objs['main.Metric'] = Transition(name='main.Metric',
-                                           guard="""
-                                           all(
-    not (m["c_id"] == cr["c_id"] and m["r_time"] >= cr["r_time"])
-    for m in metric_client_request_sensor
-)
-""", #'List.all (fn m => not (#c_id m = #c_id cr andalso #r_time m >= #r_time cr)) (!metric_client_request_sensor)',
-                                           variables=['cr'],
-                                           action="""
-metric = {
-    "c_id": cr["c_id"],
-    "r_time": cr["r_time"],
-    "overflow": cr["overflow"],
-}
+    def action_metric(inp, out):
+        cr = inp.cr
+        metric = {
+            "c_id": cr["c_id"],
+            "r_time": cr["r_time"],
+            "overflow": cr["overflow"],
+        }
+        metric_client_request_sensor.append(metric)
 
-metric_client_request_sensor.append(metric)
-""", # 'input(cr)\naction\nlet\n  val metric = {c_id = #c_id cr, r_time = #r_time cr, overflow = #overflow cr}\nin\n  metric_client_request_sensor := (!metric_client_request_sensor)^^[metric];\n  ()\nend;',
+    trans_objs['main.Metric'] = Transition(name='main.Metric',
+                                           guard=(
+                                               'all(not (m["c_id"] == cr["c_id"] and m["r_time"] >= cr["r_time"]) '
+                                               'for m in metric_client_request_sensor)'
+                                           ),
+                                           variables=['cr'],
+                                           action=action_metric,
+                                           priority=P_HIGH_1,
                                            transition_delay=0)
     cpn.add_transition(trans_objs['main.Metric'])
-    trans_objs['main.Measure'] = Transition(name='main.Measure', guard='[dynamic_enabled]', variables=['c_sts', 'c'],
-                                            action="""
-c_st = find_client_state(c, c_sts)
-""", #'input(c_sts, c)\noutput(c_st)\naction find_client_state(c, c_sts)',
-                                            transition_delay=0)
+    def action_measure(inp, out):
+        out.c_st = find_client_state(inp.c, inp.c_sts)
+
+    trans_objs['main.Measure'] = Transition(name='main.Measure', guard='dynamic_enabled', variables=['c_sts', 'c'],
+                                             action=action_measure,
+                                             priority=P_HIGH_1,
+                                             transition_delay=0)
     cpn.add_transition(trans_objs['main.Measure'])
+    def action_load(inp, out):
+        filename = input_path_client_states(inp.client_state_partition)
+        data = []
+        with open(filename, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                res = parse_client_state_timed_ms(line)
+                if res:
+                    val, ts = res
+                    data.append(val)
+        out.c0 = data
+
     trans_objs['init_client_states.Load'] = Transition(name='init_client_states.Load', guard=None,
                                                        variables=['client_state_partition'],
-                                                       action="""
-# Open file containing CLIENT_STATE timed tokens
-filename = input_path_client_states(client_state_partition)
-
-data = []
-with open(filename, "r", encoding="utf-8") as f:
-    for line in f:
-        line = line.strip()
-        if not line:
-            continue
-
-        # CPN: CLIENT_STATE'timed.input_ms input_stream
-        # Python: parse one token from the line
-        token = parse_client_state_timed_ms(line)
-
-        # CPN used "token ++ ..." (list concatenation), so we extend
-        # depending on whether parser returns a list or a single token.
-        if isinstance(token, list):
-            data.extend(token)
-        else:
-            data.append(token)
-
-# CPN: c0 := data;
-c0 = data
-""", #"input(client_state_partition)\naction \nlet \nval arq_ent = TextIO.openIn(input_path_client_states(client_state_partition)); \n\nfun read_all_tokens file =\ncase TextIO.inputLine file of\nNONE => empty\n| SOME line =>\nlet\nval input_stream = TextIO.openString line\nval token = CLIENT_STATE'timed.input_ms input_stream\nval _ = TextIO.closeIn input_stream\nin\ntoken ++ read_all_tokens file\nend;\n\nval data = read_all_tokens arq_ent;\nval _ = TextIO.closeIn arq_ent;\nin\nc0 := data;\n()\nend;",
+                                                       action=action_load,
+                                                       priority=P_HIGH_0,
                                                        transition_delay=0)
     cpn.add_transition(trans_objs['init_client_states.Load'])
+    def action_load_partitions(inp, out):
+        data = []
+        with open(input_path_client_state_partitions, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                res = parse_partition_timed_ms(line)
+                if res:
+                    val, ts = res
+                    data.append(val)
+        out.csp0 = data
+
     trans_objs['init_client_states.LoadPartitions'] = Transition(name='init_client_states.LoadPartitions', guard=None,
-                                                                 variables=['1`1', 'csp0'],
-                                                                 action="""
-data = []
-
-with open(input_path_client_state_partitions, "r", encoding="utf-8") as f:
-    for line in f:
-        line = line.strip()
-        if not line:
-            continue
-
-        # CPN: PARTITION'timed.input_ms input_stream
-        token = parse_partition_timed_ms(line)
-
-        # CPN used token ++ ...
-        if isinstance(token, list):
-            data.extend(token)
-        else:
-            data.append(token)
-
-# CPN: csp0 := data;
-csp0 = data
-                                                                 """, #"action \nlet \nval arq_ent = TextIO.openIn(input_path_client_state_partitions); \n\nfun read_all_tokens file =\ncase TextIO.inputLine file of\nNONE => empty\n| SOME line =>\nlet\nval input_stream = TextIO.openString line\nval token = PARTITION'timed.input_ms input_stream\nval _ = TextIO.closeIn input_stream\nin\ntoken ++ read_all_tokens file\nend;\n\nval data = read_all_tokens arq_ent;\nval _ = TextIO.closeIn arq_ent;\nin\ncsp0 := data;\n()\nend;",
+                                                                 variables=['i'],
+                                                                 action=action_load_partitions,
+                                                                 priority=P_HIGH_0,
                                                                  transition_delay=0)
     cpn.add_transition(trans_objs['init_client_states.LoadPartitions'])
-    trans_objs['execute_route.StartRoute'] = Transition(name='execute_route.StartRoute', guard='[v_id = (#id (#1 r))]',
+    def action_start_route(inp, out):
+        out.r1 = inp.r
+        out.t = time()
+
+    trans_objs['execute_route.StartRoute'] = Transition(name='execute_route.StartRoute',
+                                                        guard='v_id == r["_$1"]["id"]',
                                                         variables=['v_id', 'r', 'vrs', 'rts'],
-                                                        action="""
-r1 = r
-t = time()
-""", # 'input(vrs, r);\noutput(r1, t);\naction\nlet\nin\n(r, time())\nend',
+                                                        action=action_start_route,
+                                                        priority=P_HIGH_2,
                                                         transition_delay=0)
     cpn.add_transition(trans_objs['execute_route.StartRoute'])
-    trans_objs['execute_route.Serve'] = Transition(name='execute_route.Serve', guard=None, variables=['r', 'c_sts'],
-                                                   action="""
-(vehicle, clients, ver) = r
+    def action_serve(inp, out):
+        r = inp.r
+        c_sts = inp.c_sts
+        vehicle, clients, ver = vehicle_route_product_parts(r)
 
-# metric: finished_drive
-new_metric = {
-    "v_id": vehicle["id"],
-    "loc": vehicle["loc"]["id"],
-    "event": "finished_drive",
-    "e_time": time(),
-}
-metric_vehicle_state.append(new_metric)
+        # metric: finished_drive
+        new_metric = {
+            "v_id": vehicle["id"],
+            "loc": vehicle["loc"]["id"],
+            "event": "finished_drive",
+            "e_time": time(),
+        }
+        metric_vehicle_state.append(new_metric)
 
-# current client/location id
-c = vehicle["loc"]["id"]
+        # current client/location id
+        c = vehicle["loc"]["id"]
 
-# find client state in list
-client_state = find_client_state(c, c_sts)  # you already have this helper in env
-client_cap = client_state["cap"]
-overflow = client_state["cap"] >= client_cap_overflow
+        # find client state in list
+        client_state = find_client_state(c, c_sts)
+        client_cap = client_state["cap"]
+        overflow = client_state["cap"] >= client_cap_overflow
 
-unload_loc = {"id": "unload", "leave_at": 0}
+        unload_loc = {"id": "unload", "leave_at": 0}
 
-if client_cap > vehicle["cap"]:
-    # vehicle empties on this client
-    zeroed_vehicle = {
-        "id": vehicle["id"],
-        "cap": 0,
-        "dist_trvl": vehicle["dist_trvl"],
-        "loc": vehicle["loc"],
-    }
-    c_st_update = {
-        "id": client_state["id"],
-        "cap": -vehicle["cap"],
-    }
+        if client_cap > vehicle["cap"]:
+            # vehicle empties on this client
+            zeroed_vehicle = {
+                "id": vehicle["id"],
+                "cap": 0,
+                "dist_trvl": vehicle["dist_trvl"],
+                "loc": vehicle["loc"],
+            }
+            c_st_update = {
+                "id": client_state["id"],
+                "cap": -vehicle["cap"],
+            }
 
-    # ensure "unload" is first in next locations if not already
-    if (not clients) or (clients[0]["id"] != "unload"):
-        next_locs = [unload_loc] + clients
-    else:
-        next_locs = clients
+            # ensure "unload" is first in next locations if not already
+            if (not clients) or (clients[0]["id"] != "unload"):
+                next_locs = [unload_loc] + clients
+            else:
+                next_locs = clients
 
-    served_client = {
-        "v_id": vehicle["id"],
-        "c_id": client_state["id"],
-        "cap": vehicle["cap"],
-        "overflow": overflow,
-        "done": False,
-    }
+            served_client = {
+                "v_id": vehicle["id"],
+                "c_id": client_state["id"],
+                "cap": vehicle["cap"],
+                "overflow": overflow,
+                "done": False,
+            }
 
-    r1 = (zeroed_vehicle, next_locs, ver)
+            r1 = vehicle_route_product_token(zeroed_vehicle, next_locs, ver)
 
-else:
-    # vehicle capacity reduced by full client amount
-    reduced_vehicle = {
-        "id": vehicle["id"],
-        "cap": vehicle["cap"] - client_cap,
-        "dist_trvl": vehicle["dist_trvl"],
-        "loc": vehicle["loc"],
-    }
-    c_st_update = {
-        "id": client_state["id"],
-        "cap": -client_cap,
-    }
+        else:
+            # vehicle capacity reduced by full client amount
+            reduced_vehicle = {
+                "id": vehicle["id"],
+                "cap": vehicle["cap"] - client_cap,
+                "dist_trvl": vehicle["dist_trvl"],
+                "loc": vehicle["loc"],
+            }
+            c_st_update = {
+                "id": client_state["id"],
+                "cap": -client_cap,
+            }
 
-    # if no more clients and still has remaining capacity => go unload
-    if (not clients) and (reduced_vehicle["cap"] < vehicle_cap_max):
-        next_locs = [unload_loc]
-    else:
-        next_locs = clients
+            # if no more clients and still has remaining capacity => go unload
+            if (not clients) and (reduced_vehicle["cap"] < vehicle_cap_max):
+                next_locs = [unload_loc]
+            else:
+                next_locs = clients
 
-    served_client = {
-        "v_id": vehicle["id"],
-        "c_id": client_state["id"],
-        "cap": client_cap,
-        "overflow": overflow,
-        "done": True,
-    }
+            served_client = {
+                "v_id": vehicle["id"],
+                "c_id": client_state["id"],
+                "cap": client_cap,
+                "overflow": overflow,
+                "done": True,
+            }
 
-    r1 = (reduced_vehicle, next_locs, ver)
+            r1 = vehicle_route_product_token(reduced_vehicle, next_locs, ver)
 
-# output variables
-c_st = c_st_update
+        # output variables
+        out.served_client = served_client
+        out.r1 = r1
+        out.c_st = c_st_update
 
-                                                   """, # 'input(r, c_sts)\noutput(served_client, r1, c_st)\naction\n  let\n    val (vehicle, clients, ver) = r\n    val new_metric = {\n      v_id = #id vehicle,\n      loc = #id (#loc vehicle),\n      event = "finished_drive",\n      e_time = time()\n    }\n    val _ = metric_vehicle_state := (!metric_vehicle_state) ^^ [new_metric]\n\n    val c = #id (#loc vehicle)\n\n    val (served_client, r1, c_st_update) =\n      let\n        fun find_client_state (id: STRING, c_sts: CLIENT_STATES) : CLIENT_STATE =\n          case List.find (fn cs => #id cs = id) c_sts of\n            SOME cs => cs\n          | NONE => raise Fail ("Client state not found: " ^ id)\n\n        val client_state = find_client_state (c, c_sts)\n        val client_cap = #cap client_state\n        val overflow = #cap client_state >= client_cap_overflow\n        val unload_loc = {id = "unload", leave_at = 0}\n      in\n        if client_cap > #cap vehicle then\n          let\n            val zeroed_vehicle = {\n              id = #id vehicle,\n              cap = 0,\n              dist_trvl = #dist_trvl vehicle,\n              loc = #loc vehicle\n            }\n            val c_st_update = {\n              id = #id client_state,\n              cap = ~(#cap vehicle)\n            }\n            val next_locs =\n              if List.null clients orelse #id (hd clients) <> "unload"\n              then unload_loc :: clients\n              else clients\n            val served_client = {\n              v_id = #id vehicle,\n              c_id = #id client_state,\n              cap = #cap vehicle,\n              overflow = overflow,\n              done = false\n            }\n          in\n            (served_client, (zeroed_vehicle, next_locs, ver), c_st_update)\n          end\n        else\n          let\n            val reduced_vehicle = {\n              id = #id vehicle,\n              cap = #cap vehicle - client_cap,\n              dist_trvl = #dist_trvl vehicle,\n              loc = #loc vehicle\n            }\n            val c_st_update = {\n              id = #id client_state,\n              cap = ~client_cap\n            }\n            val next_locs =\n              if List.null clients andalso #cap reduced_vehicle < vehicle_cap_max\n              then [unload_loc]\n              else clients\n            val served_client = {\n              v_id = #id vehicle,\n              c_id = #id client_state,\n              cap = client_cap,\n              overflow = overflow,\n              done = true\n            }\n          in\n            (served_client, (reduced_vehicle, next_locs, ver), c_st_update)\n          end\n      end\n  in\n    (served_client, r1, c_st_update)\n  end',
+    trans_objs['execute_route.Serve'] = Transition(name='execute_route.Serve',
+                                                   guard='r["_$1"]["loc"]["id"] not in ("depot", "unload")',
+                                                   variables=['r', 'c_sts'],
+                                                   action=action_serve,
+                                                   priority=P_NORMAL,
                                                    transition_delay=180)
     cpn.add_transition(trans_objs['execute_route.Serve'])
     trans_objs['execute_route.CancelPendingClient'] = Transition(name='execute_route.CancelPendingClient',
-                                                                 guard="""c == cr["c_id"]""", # '[c = #c_id cr]'
-                                                                 variables=['cr', 'c'],
-                                                                 action=None, transition_delay=0)
+                                                                  guard='c == cr["c_id"]',
+                                                                  variables=['c', 'cr'],
+                                                                  action=None,
+                                                                  priority=P_HIGH_3,
+                                                                  transition_delay=0)
     cpn.add_transition(trans_objs['execute_route.CancelPendingClient'])
+    def action_finish_vehicle_route(inp, out):
+        v = inp.v
+        mm_batch = inp.mm_batch
+        out.mm_batch1 = {
+            "day": mm_batch["day"],
+            "v_ids": [v_id for v_id in mm_batch["v_ids"] if v_id != v["id"]]
+        }
+
     trans_objs['execute_route.FinishVehicleRoute'] = Transition(name='execute_route.FinishVehicleRoute',
-                                                                guard="""
-                                                                len(mm_batch["v_ids"]) > 0
-                                                                """, # '[size (#v_ids mm_batch) > 0]',
-                                                                variables=['mm_batch', 'v'],
-                                                                action="""
-mm_batch1 = {
-    "day": mm_batch["day"],
-    "v_ids": [v_id for v_id in mm_batch["v_ids"] if v_id != v["id"]],
-} 
-""", # 'input(v, mm_batch);\noutput(mm_batch1);\naction\n{day = #day mm_batch, v_ids = List.filter (fn v_id => v_id <> (#id v)) (#v_ids mm_batch)}',
+                                                                guard=None,
+                                                                variables=['v', 'mm_batch'],
+                                                                action=action_finish_vehicle_route,
+                                                                priority=P_LOW,
                                                                 transition_delay=0)
     cpn.add_transition(trans_objs['execute_route.FinishVehicleRoute'])
+    def action_routes_finished(inp, out):
+        out.t = time()
+
     trans_objs['execute_route.RoutesFinished'] = Transition(name='execute_route.RoutesFinished',
-                                                            guard="""
-                                                            len(mm_batch["v_ids"]) == 0""", # '[size (#v_ids mm_batch) = 0]',
-                                                            variables=['mm_batch'], action=None, transition_delay=0)
+                                                            guard='len(mm_batch["v_ids"]) == 0',
+                                                            variables=['mm_batch'], action=action_routes_finished, transition_delay=0)
     cpn.add_transition(trans_objs['execute_route.RoutesFinished'])
-    trans_objs['execute_route.WaitAtUnload'] = Transition(name='execute_route.WaitAtUnload', guard=None,
-                                                          variables=['r'],
-                                                          action="""
-vehicle_state = r[0]
+    def action_park(inp, out):
+        r = inp.r
+        vrs = inp.vrs
+        vehicle, clients, _ver = vehicle_route_product_parts(r)
 
-new_metric = {
-    "v_id": vehicle_state["id"],
-    "loc": vehicle_state["loc"]["id"],
-    "event": "unload",
-    "e_time": time(),
-}
-metric_vehicle_state.append(new_metric)
+        # metric: finished_drive
+        new_metric = {
+            "v_id": vehicle["id"],
+            "loc": vehicle["loc"]["id"],
+            "event": "finished_drive",
+            "e_time": time(),
+        }
+        metric_vehicle_state.append(new_metric)
 
-t = delay_at_location(r, time())
-                                                          """, # 'input(r)\noutput(t)\naction \nlet\n  val new_metric = {\n    v_id = #id (#1 r),\n    loc = #id (#loc (#1 r)),\n    event = "unload",\n    e_time = time()\n  }\n  val _ = metric_vehicle_state := (!metric_vehicle_state) ^^ [new_metric]\nin\n  delay_at_location(r, time())\nend',
-                                                          transition_delay=0)
-    cpn.add_transition(trans_objs['execute_route.WaitAtUnload'])
-    trans_objs['execute_route.Park'] = Transition(name='execute_route.Park', guard='r[0]["loc"]["id"] == "depot"', # '[#id (#loc (#1 r)) = "depot"]',
+        if (len(clients) == 0) and (vehicle["cap"] == vehicle_cap_max):
+            new_vrs = current_routes_remove(vrs, vehicle["id"])
+            out.vrs1 = new_vrs
+            out.vrs2 = []
+            out.free_vehicle_states = [vehicle]
+        else:
+            out.vrs1 = vrs
+            out.vrs2 = [r]
+            out.free_vehicle_states = []
+
+    trans_objs['execute_route.Park'] = Transition(name='execute_route.Park',
+                                                  guard='r["_$1"]["loc"]["id"] == "depot"',
                                                   variables=['r', 'vrs'],
-                                                  action="""
-(vehicle, clients, _ver) = r
-
-# metric: finished_drive
-new_metric = {
-    "v_id": vehicle["id"],
-    "loc": vehicle["loc"]["id"],
-    "event": "finished_drive",
-    "e_time": time(),
-}
-metric_vehicle_state.append(new_metric)
-
-if (len(clients) == 0) and (vehicle["cap"] == vehicle_cap_max):
-    new_vrs = current_routes_remove(vrs, vehicle["id"])
-    vrs1 = new_vrs
-    vrs2 = []
-    free_vehicle_states = [vehicle]
-else:
-    vrs1 = vrs
-    vrs2 = [r]
-    free_vehicle_states = []
-""", #'input(r, vrs);\noutput(vrs1, vrs2, free_vehicle_states);\naction\nlet\n  val (vehicle, clients, _) = r\n  val new_metric = {\n    v_id = #id vehicle,\n    loc = #id (#loc vehicle),\n    event = "finished_drive",\n    e_time = time()\n  }\n  val _ = metric_vehicle_state := (!metric_vehicle_state) ^^ [new_metric]\nin\n  if List.null clients andalso #cap vehicle = vehicle_cap_max then\n    let\n      val new_vrs = current_routes_remove(vrs, #id vehicle)\n    in\n      (new_vrs, [], [vehicle])\n    end\n  else\n    (vrs, [r], [])\nend',
+                                                  action=action_park,
+                                                  priority=P_NORMAL,
                                                   transition_delay=0)
     cpn.add_transition(trans_objs['execute_route.Park'])
+    def action_drive(inp, out):
+        r = inp.r
+        vrs = inp.vrs
+        rts = inp.rts
+        vehicle, _clients_ignored, _ver_ignored = vehicle_route_product_parts(r)
+
+        cur_vr = current_routes_find(vrs, vehicle["id"])
+        _vs_ignored, clients, ver = vehicle_route_product_parts(cur_vr)
+
+        # metric: finished_wait
+        new_metric = {
+            "v_id": vehicle["id"],
+            "loc": vehicle["loc"]["id"],
+            "event": "finished_wait",
+            "e_time": time(),
+        }
+        metric_vehicle_state.append(new_metric)
+
+        curLoc = vehicle["loc"]
+        nextLoc = clients[0]
+        remaining_clients = clients[1:]
+
+        route = find_route(rts, curLoc["id"], nextLoc["id"])
+
+        new_vehicle = {
+            "id": vehicle["id"],
+            "cap": vehicle["cap"],
+            "dist_trvl": vehicle["dist_trvl"] + route["e_dist"],
+            "loc": nextLoc,
+        }
+
+        drive_delay = route["e_time"]
+        arrival_time = time() + drive_delay
+        new_r = vehicle_route_product_token(new_vehicle, remaining_clients, ver)
+        new_vrs = current_routes_upsert(vrs, new_r)
+
+        # metric: drive route segment
+        new_metric_drive = {
+            "v_id": vehicle["id"],
+            "s_loc": curLoc["id"],
+            "e_loc": nextLoc["id"],
+            "s_time": time(),
+            "e_time": arrival_time,
+            "drive_time": route["e_time"],
+            "drive_distance": route["e_dist"],
+        }
+        metric_drive_route.append(new_metric_drive)
+
+        # outputs
+        out.vrs1 = new_vrs
+        out.r1 = new_r
+        out.t = drive_delay
+
     trans_objs['execute_route.Drive'] = Transition(name='execute_route.Drive', guard=None,
                                                    variables=['r', 'vrs', 'rts'],
-                                                   action="""
-(vehicle, _clients_ignored, _ver_ignored) = r
-
-cur_vr = current_routes_find(vrs, vehicle["id"])
-(_vs_ignored, clients, ver) = cur_vr
-
-# metric: finished_wait
-new_metric = {
-    "v_id": vehicle["id"],
-    "loc": vehicle["loc"]["id"],
-    "event": "finished_wait",
-    "e_time": time(),
-}
-metric_vehicle_state.append(new_metric)
-
-curLoc = vehicle["loc"]
-nextLoc = clients[0]
-remaining_clients = clients[1:]
-
-route = find_route(curLoc["id"], nextLoc["id"], rts)
-
-new_vehicle = {
-    "id": vehicle["id"],
-    "cap": vehicle["cap"],
-    "dist_trvl": vehicle["dist_trvl"] + route["e_dist"],
-    "loc": nextLoc,
-}
-
-t = time() + route["e_time"]
-new_r = (new_vehicle, remaining_clients, ver)
-new_vrs = current_routes_upsert(vrs, new_r)
-
-# metric: drive route segment
-new_metric = {
-    "v_id": vehicle["id"],
-    "s_loc": curLoc["id"],
-    "e_loc": nextLoc["id"],
-    "s_time": time(),
-    "e_time": t,
-    "drive_time": route["e_time"],
-    "drive_distance": route["e_dist"],
-}
-metric_drive_route.append(new_metric)
-
-# outputs
-vrs1 = new_vrs
-r1 = new_r
-                                                   """,
-                                                          # 'input(vrs, r, rts)\noutput(vrs1, r1, t)\naction\n  let\n    \n    val (vehicle, _, _) = r\n    val cur_vr = current_routes_find(vrs, #id vehicle)\n    val (_, clients, ver) = cur_vr\n\n    val new_metric = {\n    v_id = #id vehicle,\n    loc = #id (#loc vehicle),\n    event = "finished_wait",\n    e_time = time()\n    }\n    val _ = metric_vehicle_state := (!metric_vehicle_state) ^^ [new_metric];\n\n    val curLoc = #loc vehicle\n    val c = hd clients\n    val remaining_clients = tl clients\n    val nextLoc = c        \n    val route = find_route(#id curLoc, #id nextLoc, rts)\n\n    val new_vehicle = {\n      id = #id vehicle,\n      cap = #cap vehicle,\n      dist_trvl = #dist_trvl vehicle + #e_dist route,\n      loc = nextLoc\n    }\n\n    val t = time() + #e_time route\n    val new_r = (new_vehicle, remaining_clients, ver)\n    val new_vrs = current_routes_upsert(vrs, new_r)\n\n    val new_metric = {\n      v_id = #id vehicle,\n      s_loc = #id curLoc,\n      e_loc = #id nextLoc,\n      s_time = time(),\n      e_time = t,\n      drive_time = #e_time route,\n      drive_distance = #e_dist route\n    }\n    val _ = metric_drive_route := (!metric_drive_route)^^[new_metric];\n  in\n    (new_vrs, new_r, t)\n  end',
+                                                   action=action_drive,
+                                                   priority=P_NORMAL,
                                                    transition_delay=0)
     cpn.add_transition(trans_objs['execute_route.Drive'])
-    trans_objs['execute_route.Unload'] = Transition(name='execute_route.Unload', guard='r[0]["loc"]["id"] == "unload"', #'[#id (#loc (#1 r)) = "unload"]',
+    def action_unload(inp, out):
+        r = inp.r
+        vehicle, clients, ver = vehicle_route_product_parts(r)
+
+        # metric: finished_drive
+        new_metric = {
+            "v_id": vehicle["id"],
+            "loc": vehicle["loc"]["id"],
+            "event": "finished_drive",
+            "e_time": time(),
+        }
+        metric_vehicle_state.append(new_metric)
+
+        new_r = vehicle_route_product_token(
+            {
+                "id": vehicle["id"],
+                "cap": vehicle_cap_max,
+                "dist_trvl": vehicle["dist_trvl"],
+                "loc": vehicle["loc"],
+            },
+            clients,
+            ver,
+        )
+
+        out.r1 = new_r
+
+    trans_objs['execute_route.Unload'] = Transition(name='execute_route.Unload',
+                                                    guard='r["_$1"]["loc"]["id"] == "unload"',
                                                     variables=['r'],
-                                                    action="""
-(vehicle, clients, ver) = r
-
-# metric: finished_drive
-new_metric = {
-    "v_id": vehicle["id"],
-    "loc": vehicle["loc"]["id"],
-    "event": "finished_drive",
-    "e_time": time(),
-}
-metric_vehicle_state.append(new_metric)
-
-new_r = (
-    {
-        "id": vehicle["id"],
-        "cap": vehicle_cap_max,
-        "dist_trvl": vehicle["dist_trvl"],
-        "loc": vehicle["loc"],
-    },
-    clients,
-    ver,
-)
-
-r1 = new_r
-""", #'input(r);\noutput(r1);\naction\nlet\n  val (vehicle, clients, ver) = r\n  val new_metric = {\n    v_id = #id vehicle,\n    loc = #id (#loc vehicle),\n    event = "finished_drive",\n    e_time = time()\n  }\n  val _ = metric_vehicle_state := (!metric_vehicle_state) ^^ [new_metric]\n  val new_r = ({\n    id = #id vehicle, \n    cap = vehicle_cap_max, \n    dist_trvl = #dist_trvl vehicle, \n    loc = #loc vehicle}, \n    clients,\n    ver)\nin\n  (new_r)\nend',
+                                                    action=action_unload,
+                                                    priority=P_NORMAL,
                                                     transition_delay=360)
     cpn.add_transition(trans_objs['execute_route.Unload'])
-    trans_objs['execute_route.Save'] = Transition(name='execute_route.Save', guard=None,
-                                                  variables=['served_client', 'r'],
-                                                  action="""
-(vehicle, _clients_ignored, _ver_ignored) = r
+    def action_save_vehicle_unload(inp, out):
+        r = inp.r
+        vehicle, _clients_ignored, _ver_ignored = vehicle_route_product_parts(r)
 
-metric = {
-    "v_id": vehicle["id"],
-    "dist_trvl": vehicle["dist_trvl"],
-    "u_time": time(),
-    "cap": vehicle_cap_max - vehicle["cap"],
-}
+        metric = {
+            "v_id": vehicle["id"],
+            "dist_trvl": vehicle["dist_trvl"],
+            "u_time": time(),
+            "cap": vehicle_cap_max - vehicle["cap"],
+        }
+        metric_vehicle_unloads.append(metric)
 
-metric_vehicle_unloads.append(metric)
-                                                  """, # 'input(r);\naction\nlet\nval (vehicle, _, _) = r\nval metric = {\nv_id = #id vehicle,\ndist_trvl = #dist_trvl vehicle,\nu_time = time(),\ncap = vehicle_cap_max - #cap vehicle}\nin\nmetric_vehicle_unloads := (!metric_vehicle_unloads) ^^ [metric];\n()\nend',
-                                                  transition_delay=0)
-    cpn.add_transition(trans_objs['execute_route.Save'])
-    trans_objs['execute_route.Save'] = Transition(name='execute_route.Save', guard=None,
-                                                  variables=['served_client', 'r'],
-                                                  action="""
-metric = {
-    "v_id": served_client["v_id"],
-    "c_id": served_client["c_id"],
-    "cap": served_client["cap"],
-    "overflow": served_client["overflow"],
-    "done": served_client["done"],
-    "s_time": time(),
-}
+    trans_objs['execute_route.SaveVehicleUnload'] = Transition(name='execute_route.SaveVehicleUnload', guard=None,
+                                                              variables=['r'],
+                                                              action=action_save_vehicle_unload,
+                                                              priority=P_LOW,
+                                                              transition_delay=0)
+    cpn.add_transition(trans_objs['execute_route.SaveVehicleUnload'])
 
-metric_client_served.append(metric)
-                                                  """, #'input(served_client)\naction\nlet\nval metric = {\nv_id = #v_id served_client,\nc_id = #c_id served_client,\ncap = #cap served_client,\noverflow = #overflow served_client,\ndone = #done served_client,\ns_time = time()\n}\nin\nmetric_client_served := (!metric_client_served) ^^ [metric];\n()\nend;',
-                                                  transition_delay=0)
-    cpn.add_transition(trans_objs['execute_route.Save'])
-    trans_objs['execute_route.WaitAtDepot'] = Transition(name='execute_route.WaitAtDepot', guard=None, variables=['r'],
-                                                         action="""
-vehicle = r[0]
+    def action_save_client_served(inp, out):
+        served_client = inp.served_client
+        metric = {
+            "v_id": served_client["v_id"],
+            "c_id": served_client["c_id"],
+            "cap": served_client["cap"],
+            "overflow": served_client["overflow"],
+            "done": served_client["done"],
+            "s_time": time(),
+        }
+        metric_client_served.append(metric)
 
-new_metric = {
-    "v_id": vehicle["id"],
-    "loc": vehicle["loc"]["id"],
-    "event": "depot",
-    "e_time": time(),
-}
-metric_vehicle_state.append(new_metric)
+    trans_objs['execute_route.SaveClientServed'] = Transition(name='execute_route.SaveClientServed', guard=None,
+                                                              variables=['served_client'],
+                                                              action=action_save_client_served,
+                                                              priority=P_LOW,
+                                                              transition_delay=0)
+    cpn.add_transition(trans_objs['execute_route.SaveClientServed'])
+    def action_wait_at_unload(inp, out):
+        # metric: unload
+        vehicle, _, _ = vehicle_route_product_parts(inp.r)
+        new_metric = {
+            "v_id": vehicle["id"],
+            "loc": vehicle["loc"]["id"],
+            "event": "unload",
+            "e_time": time(),
+        }
+        metric_vehicle_state.append(new_metric)
+        out.t = wait_delay_at_location(inp.r)
 
-t = delay_at_location(r, time())
-                                                         """, #'input(r)\noutput(t)\naction \nlet\n  val new_metric = {\n    v_id = #id (#1 r),\n    loc = #id (#loc (#1 r)),\n    event = "depot",\n    e_time = time()\n  }\n  val _ = metric_vehicle_state := (!metric_vehicle_state) ^^ [new_metric]\nin\n  delay_at_location(r, time())\nend',
-                                                         transition_delay=0)
-    cpn.add_transition(trans_objs['execute_route.WaitAtDepot'])
+    trans_objs['execute_route.WaitAtUnload'] = Transition(name='execute_route.WaitAtUnload', guard=None, variables=['r'],
+                                                          action=action_wait_at_unload,
+                                                          priority=P_NORMAL,
+                                                          transition_delay=0)
+    cpn.add_transition(trans_objs['execute_route.WaitAtUnload'])
+    def action_wait_at_client(inp, out):
+        vehicle, _, _ = vehicle_route_product_parts(inp.r)
+
+        new_metric = {
+            "v_id": vehicle["id"],
+            "loc": vehicle["loc"]["id"],
+            "event": "serve",
+            "e_time": time(),
+        }
+        metric_vehicle_state.append(new_metric)
+
+        out.t = wait_delay_at_location(inp.r)
+
     trans_objs['execute_route.WaitAtClient'] = Transition(name='execute_route.WaitAtClient', guard=None,
                                                           variables=['r'],
-                                                          action="""
-vehicle = r[0]
-
-new_metric = {
-    "v_id": vehicle["id"],
-    "loc": vehicle["loc"]["id"],
-    "event": "serve",
-    "e_time": time(),
-}
-metric_vehicle_state.append(new_metric)
-
-t = delay_at_location(r, time())
-                                                          """, # 'input(r)\noutput(t)\naction \nlet\n  val new_metric = {\n    v_id = #id (#1 r),\n    loc = #id (#loc (#1 r)),\n    event = "serve",\n    e_time = time()\n  }\n  val _ = metric_vehicle_state := (!metric_vehicle_state) ^^ [new_metric]\nin\n  delay_at_location(r, time())\nend',
+                                                          action=action_wait_at_client,
+                                                          priority=P_NORMAL,
                                                           transition_delay=0)
     cpn.add_transition(trans_objs['execute_route.WaitAtClient'])
+    def action_dynamic_algorithm_dynamic_request_handle(inp, out):
+        # Solver call directly
+        vrs_objs = tokens_to_vehicle_routes(inp.vrs)
+        vehicle_routes = VehicleRoutes(vrs_objs)
+        
+        cr_rec, attempt = dynamic_client_request_product_parts(inp.dcr)
+        cr = ClientRequest(c_id=cr_rec["c_id"], r_time=cr_rec["r_time"], overflow=cr_rec["overflow"])
+        dynamic_client_requests = DynamicClientRequests([DynamicClientRequest(cr, attempt)])
+        
+        map_routes = {}
+        for r in inp.rts:
+            key = RouteKey(loc_from=r["from"], loc_to=r["to"])
+            meta = RouteMetadata(time=r["e_time"], distance=r["e_dist"])
+            map_routes[key] = meta
+        city_map = Map(map_routes)
+        
+        result = handle_dynamic_request(dynamic_client_requests, vehicle_routes, city_map)
+        
+        if result is None:
+            res_obj = {
+                "ignored_requests": [dcr_to_token(DynamicClientRequest(cr, attempt + 1))],
+                "route_updates": []
+            }
+        else:
+            # RouteUpdateGroup as token
+            rug_token = {
+                "route_updates": [
+                    {"v_id": u.id, "after_loc": {"id": u.after_location.id, "leave_at": u.after_location.leave_at},
+                     "updated_locs": [{"id": l.id, "leave_at": l.leave_at} for l in u.updated_locations],
+                     "expected_version": u.expected_version}
+                    for u in result.updates
+                ],
+                "related_requests": [dcr_to_token(cr) for cr in result.related_requests]
+            }
+            res_obj = {
+                "ignored_requests": [],
+                "route_updates": [rug_token]
+            }
+        out.dyn_req_res = res_obj
+
     trans_objs['dynamic_algorithm.DynamicRequestHandle'] = Transition(name='dynamic_algorithm.DynamicRequestHandle',
                                                                       guard="len(vrs) > 0", #'[List.length vrs > 0]',
                                                                       variables=['dcr', 'vrs', 'rts'],
-                                                                      action="""
-current_time = time()
-
-# Write inputs for external solver/service
-write_dynamic_client_requests_to_file(
-    output_path_dynamic_request_param_client_requests(current_time),
-    [dcr],
-)
-write_map_to_file(
-    output_path_dynamic_request_param_map(current_time),
-    rts,
-)
-write_vehicle_routes_to_file(
-    output_path_dynamic_request_param_current_routes(current_time),
-    vrs,
-)
-
-def read_all_tokens(file_obj):
-    out = []
-    for line in file_obj:
-        line = line.strip()
-        if not line:
-            continue
-        token = parse_dynamic_request_result_line(line)
-        # ML did: token ++ read_all_tokens => token is likely a list; handle both
-        if isinstance(token, list):
-            out.extend(token)
-        else:
-            out.append(token)
-    return out
-
-# Build message to external service (same fields/order as ML)
-period_number = str(current_period)
-vehicle_cap = str(vehicle_cap_max)
-client_full_cap = str(client_cap_full)
-client_overflow_cap = str(client_cap_overflow)
-cur_time_str = str(current_time)
-
-handle_dynamic_request(
-    requests=DynamicClientRequests([DynamicClientRequest(
-        client_request=ClientRequest:
-    c_id: str
-    r_time: int
-    overflow: bool
-    )]), 
-    routes=VehicleRoutes(), 
-    map=Map()
-)
-
-
-message = (
-    "dynamic_request" + ";" +
-    period_number + ";" +
-    vehicle_cap + ";" +
-    client_full_cap + ";" +
-    client_overflow_cap + ";" +
-    cur_time_str
-)
-
-# Request result filename from service
-openConnection("ConDynamicRequest", "localhost", 9999)
-send("ConDynamicRequest", message, stringEncode)
-res_filename = receive("ConDynamicRequest", stringDecode)
-send("ConDynamicRequest", "quit", stringEncode)
-closeConnection("ConDynamicRequest")
-
-# Read result file and parse tokens
-with open(base_model_path + res_filename, "r", encoding="utf-8") as infile:
-    data = read_all_tokens(infile)
-
-dyn_req_res = ms_to_col(data)
-                                                                      """, # 'input(dcr, vrs, rts);\noutput(dyn_req_res);\naction\nlet\n  val current_time = time();\n  val _ = write_dynamic_client_requests_to_file(\n            output_path_dynamic_request_param_client_requests(current_time),\n            [dcr]);\n  val _ = write_map_to_file(\n            output_path_dynamic_request_param_map(current_time),\n            rts);\n  val _ = write_vehicle_routes_to_file(\n            output_path_dynamic_request_param_current_routes(current_time),\n            vrs);\n\n  fun read_all_tokens file =\n    (case TextIO.inputLine file of\n       NONE => []\n     | SOME line =>\n         let\n           val input_stream = TextIO.openString line;\n           val token = DYNAMIC_REQUEST_RESULT.input_ms input_stream;\n           val _ = TextIO.closeIn input_stream;\n         in\n           token ++ read_all_tokens file\n         end);\n\n  val current_time = IntInf.toString (time());\n  val period_number = Int.toString (!current_period);\n  val vehicle_cap = IntInf.toString(vehicle_cap_max);\n  val client_full_cap = IntInf.toString(client_cap_full);\n  val client_overflow_cap = IntInf.toString(client_cap_overflow);\n  val message =\n    "dynamic_request" ^ ";" ^ period_number ^ ";" ^ vehicle_cap ^ ";" ^\n    client_full_cap ^ ";" ^ client_overflow_cap ^ ";" ^ current_time;\n\n  val _ = openConnection("ConDynamicRequest", "localhost", 9999);\n  val _ = send("ConDynamicRequest", message, stringEncode);\n  val res_filename = receive("ConDynamicRequest", stringDecode);\n  val _ = send("ConDynamicRequest", "quit", stringEncode);\n  val _ = closeConnection("ConDynamicRequest");\n\n  val infile = TextIO.openIn (base_model_path ^ res_filename);\n  val data = read_all_tokens infile;\n  val _ = TextIO.closeIn infile;\nin\n  ms_to_col data\nend;',
+                                                                      action=action_dynamic_algorithm_dynamic_request_handle,
                                                                       transition_delay=120)
     cpn.add_transition(trans_objs['dynamic_algorithm.DynamicRequestHandle'])
+    def action_dynamic_algorithm_apply_route_update(inp, out):
+        vrs_objs = tokens_to_vehicle_routes(inp.vrs)
+        vehicle_routes = VehicleRoutes(vrs_objs)
+        
+        # Convert inp.rug token back to RouteUpdateGroup object if necessary, 
+        # but apply_route_update might handle it if we pass it correctly or if it's already compatible.
+        # Actually, let's convert it to be safe.
+        updates = []
+        for u in inp.rug["route_updates"]:
+            updates.append(VehicleRouteUpdate(
+                id=u["v_id"],
+                after_location=Location(u["after_loc"]["id"], u["after_loc"]["leave_at"]),
+                updated_locations=[Location(l["id"], l["leave_at"]) for l in u["updated_locations"]],
+                expected_version=u["expected_version"]
+            ))
+        related_requests = []
+        for r in inp.rug["related_requests"]:
+            cr_rec, attempt = dynamic_client_request_product_parts(r)
+            cr = ClientRequest(c_id=cr_rec["c_id"], r_time=cr_rec["r_time"], overflow=cr_rec["overflow"])
+            related_requests.append(DynamicClientRequest(cr, attempt))
+            
+        rug_obj = RouteUpdateGroup(updates=updates, related_requests=related_requests)
+        
+        # solver call
+        result = apply_route_update(vehicle_routes, rug_obj)
+        
+        # Result is RouteUpdateResult record: (VEHICLE_ROUTES * DYNAMIC_CLIENT_REQUESTS)
+        out.vrs1 = vehicle_routes_to_tokens(result.vehicle_routes.vehicle_routes)
+        out.dcrs = [dcr_to_token(cr) for cr in result.retried_requests]
+
     trans_objs['dynamic_algorithm.ApplyRouteUpdate'] = Transition(name='dynamic_algorithm.ApplyRouteUpdate', guard=None,
                                                                   variables=['vrs', 'rug'],
-                                                                  action="""
-current_time = time()
-
-write_vehicle_routes_to_file(
-    output_path_dynamic_request_param_current_routes(current_time),
-    vrs,
-)
-
-write_route_update_group_to_file(
-    output_path_apply_route_update_route_group_update_param_file(current_time),
-    rug,
-)
-
-message = "apply_route_update" + ";" + str(current_time)
-
-openConnection("ConApplyRouteUpdate", "localhost", 9999)
-send("ConApplyRouteUpdate", message, stringEncode)
-res_filename = receive("ConApplyRouteUpdate", stringDecode)
-send("ConApplyRouteUpdate", "quit", stringEncode)
-closeConnection("ConApplyRouteUpdate")
-
-def read_all_tokens(file_obj):
-    out = []
-    for line in file_obj:
-        line = line.strip()
-        if not line:
-            continue
-        token = parse_route_update_result_line(line)
-        # ML: token ++ read_all_tokens => token can be list; support both
-        if isinstance(token, list):
-            out.extend(token)
-        else:
-            out.append(token)
-    return out
-
-with open(base_model_path + res_filename, "r", encoding="utf-8") as infile:
-    data = read_all_tokens(infile)
-
-route_update_res = ms_to_col(data)
-
-# CPN output: ( #1 route_update_res, #2 route_update_res )
-vrs1 = route_update_res[0]
-dcrs = route_update_res[1]
-                                                                  """, # 'input(rug, vrs)\noutput(vrs1, dcrs)\naction\nlet\n  val current_time = time()\n  val _ = write_vehicle_routes_to_file(output_path_dynamic_request_param_current_routes(current_time), vrs)\n  val _ = write_route_update_group_to_file(\n              output_path_apply_route_update_route_group_update_param_file(current_time),\n              rug)\n\n  val message = "apply_route_update" ^ ";" ^ IntInf.toString (current_time)\n\n  val _ = openConnection("ConApplyRouteUpdate", "localhost", 9999);\n  val _ = send("ConApplyRouteUpdate", message, stringEncode);\n  val res_filename = receive("ConApplyRouteUpdate", stringDecode);\n  val _ = send("ConApplyRouteUpdate", "quit", stringEncode);\n  val _ = closeConnection("ConApplyRouteUpdate");\n\n  fun read_all_tokens file =\n    case TextIO.inputLine file of\n         NONE => []\n       | SOME line =>\n           let\n             val input_stream = TextIO.openString line\n             val token = ROUTE_UPDATE_RESULT.input_ms input_stream\n             val _ = TextIO.closeIn input_stream\n           in\n             token ++ read_all_tokens file\n           end\n\n  val infile = TextIO.openIn (base_model_path ^ res_filename)\n  val data = read_all_tokens infile\n  val _ = TextIO.closeIn infile\n\n  val route_update_res = ms_to_col data\nin\n  (#1 route_update_res, #2 route_update_res)\nend;',
+                                                                  action=action_dynamic_algorithm_apply_route_update,
                                                                   transition_delay=0)
     cpn.add_transition(trans_objs['dynamic_algorithm.ApplyRouteUpdate'])
+    def action_accept(inp, out):
+        handled_dynamic_client_requests.append(inp.cr)
+
     trans_objs['dynamic_algorithm.Accept'] = Transition(name='dynamic_algorithm.Accept',
-                                                        guard="""dynamic_enabled and all(
-    not (m["c_id"] == cr["c_id"] and m["r_time"] >= cr["r_time"])
-    for m in handled_dynamic_client_requests
-)""", # '[dynamic_enabled andalso List.all (fn m => not (#c_id m = #c_id cr andalso #r_time m >= #r_time cr)) (!handled_dynamic_client_requests)]',
+                                                        guard=(
+                                                            'dynamic_enabled and all('
+                                                            'not (m["c_id"] == cr["c_id"] and m["r_time"] >= cr["r_time"]) '
+                                                            'for m in handled_dynamic_client_requests)'
+                                                        ),
                                                         variables=['cr', 'i'],
-                                                        action="""
-handled_dynamic_client_requests.append(cr)
-                                                        """, # 'input(cr)\naction\nlet\nin\n  handled_dynamic_client_requests := (!handled_dynamic_client_requests)^^[cr];\n  ()\nend;',
+                                                        action=action_accept,
+                                                        priority=P_HIGH_1,
                                                         transition_delay=0)
     cpn.add_transition(trans_objs['dynamic_algorithm.Accept'])
-    trans_objs['dynamic_algorithm.Skip'] = Transition(name='dynamic_algorithm.Skip', guard='dcr[1] > 3', # '[#2 dcr > 3]',
+    trans_objs['dynamic_algorithm.Skip'] = Transition(name='dynamic_algorithm.Skip', guard='dcr["_$2"] > 3',
                                                       variables=['dcr', 'vrs'], action=None, transition_delay=0)
     cpn.add_transition(trans_objs['dynamic_algorithm.Skip'])
+    def action_init_route_states_load(inp, out):
+        filename = input_path_map(inp.route_partition)
+        data = []
+        with open(filename, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                res = parse_route_line(line)
+                if res:
+                    val, ts = res
+                    data.append(val)
+        out.r0 = data
+
     trans_objs['init_route_states.Load'] = Transition(name='init_route_states.Load', guard=None,
                                                       variables=['route_partition'],
-                                                      action="""
-filename = input_path_map(route_partition)
-
-def read_all_tokens(file_obj):
-    out = []
-    for line in file_obj:
-        line = line.strip()
-        if not line:
-            continue
-        tok = parse_route_line(line)  # replaces ROUTE'timed.input_ms
-        # ML uses token ++ rest; support tok being a list or a single token
-        if isinstance(tok, list):
-            out.extend(tok)
-        else:
-            out.append(tok)
-    return out
-
-with open(filename, "r", encoding="utf-8") as f:
-    data = read_all_tokens(f)
-
-r0 = data
-
-                                                      """, # "input(route_partition)\naction \nlet \nval arq_ent = TextIO.openIn(input_path_map(route_partition)); \n\nfun read_all_tokens file =\ncase TextIO.inputLine file of\nNONE => empty\n| SOME line =>\nlet\nval input_stream = TextIO.openString line\nval token = ROUTE'timed.input_ms input_stream\nval _ = TextIO.closeIn input_stream\nin\ntoken ++ read_all_tokens file\nend;\n\nval data = read_all_tokens arq_ent;\nval _ = TextIO.closeIn arq_ent;\nin\nr0 := data;\n()\nend;",
+                                                      action=action_init_route_states_load,
+                                                      priority=P_HIGH_0,
                                                       transition_delay=0)
     cpn.add_transition(trans_objs['init_route_states.Load'])
+    def action_init_route_states_load_partitions(inp, out):
+        filename = input_path_map_partitions
+        data = []
+        with open(filename, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                res = parse_partition_timed_ms(line)
+                if res:
+                    val, ts = res
+                    data.append(val)
+        out.rp0 = data
+
     trans_objs['init_route_states.LoadPartitions'] = Transition(name='init_route_states.LoadPartitions', guard=None,
-                                                                variables=['1`1', 'rp0'],
-                                                                action="""
-filename = input_path_map_partitions
-
-def read_all_tokens(file_obj):
-    out = []
-    for line in file_obj:
-        line = line.strip()
-        if not line:
-            continue
-        # maybe parse_partition_line(line) ?
-        tok = parse_partition_timed_ms(line)  # replaces PARTITION'timed.input_ms
-        # support tok as list or single token
-        if isinstance(tok, list):
-            out.extend(tok)
-        else:
-            out.append(tok)
-    return out
-
-with open(filename, "r", encoding="utf-8") as f:
-    data = read_all_tokens(f)
-
-rp0 = data
-
-                                                                """, # "action \nlet \nval arq_ent = TextIO.openIn(input_path_map_partitions); \n\nfun read_all_tokens file =\ncase TextIO.inputLine file of\nNONE => empty\n| SOME line =>\nlet\nval input_stream = TextIO.openString line\nval token = PARTITION'timed.input_ms input_stream\nval _ = TextIO.closeIn input_stream\nin\ntoken ++ read_all_tokens file\nend;\n\nval data = read_all_tokens arq_ent;\nval _ = TextIO.closeIn arq_ent;\nin\nrp0 := data;\n()\nend;",
+                                                                variables=['i'],
+                                                                action=action_init_route_states_load_partitions,
+                                                                priority=P_HIGH_0,
                                                                 transition_delay=0)
     cpn.add_transition(trans_objs['init_route_states.LoadPartitions'])
-    trans_objs['init_clients.Load'] = Transition(name='init_clients.Load', guard=None, variables=['1`1', 'cl0'],
-                                                 action="""
-filename = input_path_clients
+    def action_init_clients_load(inp, out):
+        filename = input_path_clients
+        data = []
+        with open(filename, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                res = parse_client_line(line)
+                if res:
+                    val, ts = res
+                    data.append(val)
+        out.cl0 = data
 
-def read_all_tokens(file_obj):
-    out = []
-    for line in file_obj:
-        line = line.strip()
-        if not line:
-            continue
-        tok = parse_client_line(line)  # replaces CLIENT'timed.input_ms
-        # ML: token ++ rest
-        if isinstance(tok, list):
-            out.extend(tok)
-        else:
-            out.append(tok)
-    return out
-
-with open(filename, "r", encoding="utf-8") as f:
-    data = read_all_tokens(f)
-
-cl0 = data
-
-                                                 """, # "action \nlet \nval arq_ent = TextIO.openIn(input_path_clients); \n\nfun read_all_tokens file =\ncase TextIO.inputLine file of\nNONE => empty\n| SOME line =>\nlet\nval input_stream = TextIO.openString line\nval token = CLIENT'timed.input_ms input_stream\nval _ = TextIO.closeIn input_stream\nin\ntoken ++ read_all_tokens file\nend;\n\nval data = read_all_tokens arq_ent;\nval _ = TextIO.closeIn arq_ent;\nin\ncl0 := data;\n()\nend;",
+    trans_objs['init_clients.Load'] = Transition(name='init_clients.Load', guard=None, variables=['i'],
+                                                 action=action_init_clients_load,
+                                                 priority=P_HIGH_0,
                                                  transition_delay=0)
     cpn.add_transition(trans_objs['init_clients.Load'])
-    trans_objs['init_vehicles.Load'] = Transition(name='init_vehicles.Load', guard=None, variables=['1`1', 'vid0'],
-                                                  action="""
-filename = input_path_vehicles
+    def action_init_vehicles_load(inp, out):
+        filename = input_path_vehicles
+        data = []
+        with open(filename, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                res = parse_vehicle_id_ms(line)
+                if res:
+                    val, ts = res
+                    data.append(val)
+        out.vid0 = data
 
-def read_all_tokens(file_obj):
-    out = []
-    for line in file_obj:
-        line = line.strip()
-        if not line:
-            continue
-        tok = parse_vehicle_id_ms(line)  # replaces VEHICLE_ID'timed.input_ms
-        # ML: token ++ rest
-        if isinstance(tok, list):
-            out.extend(tok)
-        else:
-            out.append(tok)
-    return out
-
-with open(filename, "r", encoding="utf-8") as f:
-    data = read_all_tokens(f)
-
-vid0 = data
-                                                  """, # "action \nlet \nval arq_ent = TextIO.openIn(input_path_vehicles); \n\nfun read_all_tokens file =\ncase TextIO.inputLine file of\nNONE => empty\n| SOME line =>\nlet\nval input_stream = TextIO.openString line\nval token = VEHICLE_ID'timed.input_ms input_stream\nval _ = TextIO.closeIn input_stream\nin\ntoken ++ read_all_tokens file\nend;\n\nval data = read_all_tokens arq_ent;\nval _ = TextIO.closeIn arq_ent;\nin\nvid0 := data;\n()\nend;",
+    trans_objs['init_vehicles.Load'] = Transition(name='init_vehicles.Load', guard=None, variables=['i'],
+                                                  action=action_init_vehicles_load,
+                                                  priority=P_HIGH_0,
                                                   transition_delay=0)
     cpn.add_transition(trans_objs['init_vehicles.Load'])
-    trans_objs['batch_algorithm.WriteInput'] = Transition(name='batch_algorithm.WriteInput', guard=None,
-                                                          variables=['cs', 'v_ids', 'i'],
-                                                          action="""
+    def action_write_input(inp, out):
+        global batch_routes
 
-routes = create_batch_weekly_routes(
-    client_contracts: List[ClientContract],
-    vehicle_contracts: List[VehicleContract],
-    maps: Dict[int, Map],              # time→Map (arcs among {"depot","unload"}∪clients)
-    service_client_sec: int = SERVICE_SECONDS,
-    unload_sec: int = UNLOAD_SECONDS,
-    time_grid_step_sec: int = 3600,    # candidate period start grid
-    max_unload_copies_per_period: int = 8,
-    unload_fixed_penalty: int = 0,     # optional small cost to discourage extra unloads/periods
-    min_load_ratio_at_unload: float = 0.0,  # 0.0 to disable; try 0.3–0.6 to avoid near-empty unloads
-    # model size & speed knobs
-    scheduling_windows: Optional[List[Tuple[int, int]]] = None,  # allowed start windows for working periods
-    fixed_snapshot_time: Optional[int] = None,                   # if set, freeze travel at this snapshot
-    max_periods_per_vehicle: Optional[int] = None,               # cap number of clones per vehicle (now enforced IN MODEL)
-    # solver knobs
-    max_time_sec: float = 300.0,
-    num_workers: int = 8,
-    log_search: bool = True,
-) -> List[ScheduledRoute]:
+        period = inp.tp
+        write_clients_to_file(output_path_batch_model_param_clients(period), inp.cs)
+        write_vehicles_to_file(output_path_batch_model_param_vehicles(period), inp.v_ids)
 
-
-# inputs: cs, v_ids
-# globals expected: current_period, base_model_path, vehicle_cap_max, client_cap_full, client_cap_overflow
-# helpers expected: write_clients_to_file, write_vehicles_to_file
-# helpers expected: output_path_batch_model_param_clients, output_path_batch_model_param_vehicles
-# socket helpers expected: openConnection, send, receive, closeConnection, stringEncode, stringDecode
-# time() expected to return IntInf-like integer (python int is fine)
-# parser expected: parse_vehicle_route_line (replaces VEHICLE_ROUTE'timed.input_ms)
-
-period = current_period  # (in ML: !current_period)
-
-# Write params to files
-write_clients_to_file(output_path_batch_model_param_clients(period), cs)
-write_vehicles_to_file(output_path_batch_model_param_vehicles(period), v_ids)
-
-
-# Build message
-current_time = str(time())
-start_time = str(time())
-end_time = str(time() + 604800)
-day_number = str(current_period)
-vehicle_cap = str(vehicle_cap_max)
-client_full_cap = str(client_cap_full)
-client_overflow_cap = str(client_cap_overflow)
-
-message = (
-    "batch_routes"
-    + ";" + day_number
-    + ";" + vehicle_cap
-    + ";" + client_full_cap
-    + ";" + client_overflow_cap
-    + ";" + current_time
-    + ";" + start_time
-    + ";" + end_time
-)
-
-# Socket roundtrip
-openConnection("ConBatch", "localhost", 9999)
-send("ConBatch", message, stringEncode)
-res_filename = receive("ConBatch", stringDecode)
-send("ConBatch", "quit", stringEncode)
-closeConnection("ConBatch")
-
-# Read resulting vehicle routes from file
-def read_all_tokens(file_obj):
-    out = []
-    for line in file_obj:
-        line = line.strip()
-        if not line:
-            continue
-        tok = parse_vehicle_route_line(line)  # replaces VEHICLE_ROUTE'timed.input_ms
-        if isinstance(tok, list):
-            out.extend(tok)
+        if USE_PRETRAINED_BATCH_MODEL:
+            routes_path = input_path_batch_routes(period)
+            vehicle_ids_set = set(inp.v_ids)
+            vr_objs = [
+                vr for vr in read_batch_routes_from_file(routes_path)
+                if vr.state.vehicle_id in vehicle_ids_set
+            ]
         else:
-            out.append(tok)
-    return out
+            client_ids_set = set(inp.cs)
+            vehicle_ids_set = set(inp.v_ids)
 
-result_path = base_model_path + res_filename
-with open(result_path, "r", encoding="utf-8") as f:
-    data = read_all_tokens(f)
+            filtered_client_contracts = [
+                cc for cc in loaded_client_contracts if cc.client_id in client_ids_set
+            ]
+            filtered_vehicle_contracts = [
+                vc for vc in loaded_vehicle_contracts if vc.vehicle_id in vehicle_ids_set
+            ]
 
-# ML: batch_routes := data; ()
-batch_routes = data
+            scheduled_routes = create_batch_weekly_routes(
+                client_contracts=filtered_client_contracts,
+                vehicle_contracts=filtered_vehicle_contracts,
+                maps=loaded_route_states,
+                service_client_sec=SERVICE_SECONDS,
+                unload_sec=UNLOAD_SECONDS,
+                time_grid_step_sec=3600,
+                max_unload_copies_per_period=MAX_UNLOADS_PET_TRIP,
+                unload_fixed_penalty=0,
+                min_load_ratio_at_unload=0.1,
+                scheduling_windows=[(w.start_time, w.end_time) for w in loaded_collection_windows],
+                fixed_snapshot_time=None,
+                max_periods_per_vehicle=MAX_VEHICLE_TRIPS,
+                max_time_sec=MAX_BATCH_MODEL_COMPUTE_TIME_SEC
+            )
+            vr_objs = [sr.to_vehicle_route() for sr in scheduled_routes]
 
-                                                          """, # 'input(cs, v_ids);\naction\nlet\n\n  val period = !current_period;\n  val _ = write_clients_to_file(output_path_batch_model_param_clients(period), cs)\n  val _ = write_vehicles_to_file(output_path_batch_model_param_vehicles(period), v_ids)\n  \n  val current_time = IntInf.toString (time())\n  val start_time = IntInf.toString(time())\n  val end_time = IntInf.toString(time() + 604800)\n  val day_number = Int.toString (!current_period)\n  val vehicle_cap = IntInf.toString(vehicle_cap_max)\n  val client_full_cap = IntInf.toString(client_cap_full)\n  val client_overflow_cap = IntInf.toString(client_cap_overflow)\n  val message = "batch_routes" ^ ";" ^ day_number ^ ";" ^ vehicle_cap ^ ";" ^ client_full_cap ^ ";" ^ client_overflow_cap ^ ";" ^ current_time ^ ";" ^ start_time ^ ";" ^ end_time\n\n  val _ = openConnection("ConBatch", "localhost", 9999);\n  val _ = send("ConBatch", message, stringEncode);\n  val res_filename = receive("ConBatch", stringDecode);\n  val _ = send("ConBatch", "quit", stringEncode);\n  val _ = closeConnection("ConBatch");\n\n  fun read_all_tokens file =\n    case TextIO.inputLine file of\n      NONE => []\n    | SOME line =>\n  let\n    val input_stream = TextIO.openString line\n    val token = VEHICLE_ROUTE\'timed.input_ms input_stream\n    val _ = TextIO.closeIn input_stream\n  in\n    token ++ read_all_tokens file\n  end\n\n  val infile = TextIO.openIn (base_model_path ^ res_filename)\n  val data = read_all_tokens infile\n  val _ = TextIO.closeIn infile\nin\n  batch_routes := data;\n  ()\nend;',
+        vr_tokens = vehicle_routes_to_tokens(vr_objs)
+
+        batch_routes.clear()
+        batch_routes.extend(vr_tokens)
+        out.r0 = vr_tokens
+
+    trans_objs['batch_algorithm.WriteInput'] = Transition(name='batch_algorithm.WriteInput',
+                                                          guard='len(cs) > 0 and len(v_ids) > 0',
+                                                          variables=['cs', 'v_ids', 'i', 'tp'],
+                                                          action=action_write_input,
+                                                          priority=P_LOW,  # Lower priority than init
                                                           transition_delay=0)
     cpn.add_transition(trans_objs['batch_algorithm.WriteInput'])
-    trans_objs['scheduler.ScheduleNext'] = Transition(name='scheduler.ScheduleNext', guard=None, variables=['tok'],
-                                                      action="""current_period = tok""", # 'input(tok)\naction\ncurrent_period := tok',
+    def wait_delay_at_location(route):
+        now = time()
+        return max(0, delay_at_location(route, now) - now)
+
+    def action_wait_at_depot(inp, out):
+        vehicle, _, _ = vehicle_route_product_parts(inp.r)
+
+        new_metric = {
+            "v_id": vehicle["id"],
+            "loc": vehicle["loc"]["id"],
+            "event": "depot",
+            "e_time": time(),
+        }
+        metric_vehicle_state.append(new_metric)
+
+        out.t = wait_delay_at_location(inp.r)
+
+    trans_objs['execute_route.WaitAtDepot'] = Transition(name='execute_route.WaitAtDepot', guard=None, variables=['r'],
+                                                         action=action_wait_at_depot,
+                                                         priority=P_NORMAL,
+                                                         transition_delay=0)
+    cpn.add_transition(trans_objs['execute_route.WaitAtDepot'])
+    trans_objs['scheduler.ScheduleNext'] = Transition(name='scheduler.ScheduleNext', guard=None,
+                                                      variables=['tok', 'tp'],
+                                                      action=None,
+                                                      priority=P_LOW,
                                                       transition_delay=0)
     cpn.add_transition(trans_objs['scheduler.ScheduleNext'])
     trans_objs['scheduler.Enable'] = Transition(name='scheduler.Enable', guard=None, variables=['tok'], action=None,
@@ -1068,54 +1066,52 @@ batch_routes = data
     trans_objs['scheduler.Disable'] = Transition(name='scheduler.Disable', guard=None, variables=['tok', 'i'],
                                                  action=None, transition_delay=0)
     cpn.add_transition(trans_objs['scheduler.Disable'])
+    def action_scheduler_write_metrics(inp, out):
+        global metric_drive_route, metric_vehicle_unloads, metric_client_state
+        global metric_vehicle_state, metric_client_request, metric_client_request_sensor, metric_client_served
+
+        # PeriodEndToken carries the period that just finished (do not use
+        # ThisPeriod — ScheduleNext may already have advanced it).
+        period = inp.tok
+
+        # Flush metrics to files for the completed period
+        write_metric_drive_routes_to_file(
+            output_path_metric_drive_routes(period),
+            metric_drive_route
+        )
+
+        write_metric_vehicle_unloads_to_file(
+            output_path_metric_vehicle_unloads(period),
+            metric_vehicle_unloads
+        )
+
+        write_metric_client_states_to_file(
+            output_path_metric_client_states(period),
+            metric_client_state
+        )
+
+        write_metric_vehicle_states_to_file(
+            output_path_metric_vehicle_states(period),
+            metric_vehicle_state
+        )
+
+        write_metric_client_served_to_file(
+            output_path_metric_client_served(period),
+            metric_client_served
+        )
+
+        # Reset metrics
+        metric_drive_route.clear()
+        metric_vehicle_unloads.clear()
+        metric_client_state.clear()
+        metric_vehicle_state.clear()
+        metric_client_request.clear()
+        metric_client_request_sensor.clear()
+        metric_client_served.clear()
+
     trans_objs['scheduler.WriteMetrics'] = Transition(name='scheduler.WriteMetrics', guard=None, variables=['tok'],
-                                                      action="""
-# Flush metrics to files for the current period
-write_metric_drive_routes_to_file(
-    output_path_metric_drive_routes(current_period),
-    metric_drive_route
-)
-
-write_metric_vehicle_unloads_to_file(
-    output_path_metric_vehicle_unloads(current_period),
-    metric_vehicle_unloads
-)
-
-write_metric_client_states_to_file(
-    output_path_metric_client_states(current_period),
-    metric_client_state
-)
-
-write_metric_vehicle_states_to_file(
-    output_path_metric_vehicle_states(current_period),
-    metric_vehicle_state
-)
-
-# These were commented out in CPN ML – intentionally skipped
-# write_metric_client_requests_to_file(
-#     output_path_metric_client_requests(current_period),
-#     metric_client_request
-# )
-# write_metric_client_requests_to_file(
-#     output_path_metric_client_requests_sensor(current_period),
-#     metric_client_request_sensor
-# )
-
-write_metric_client_served_to_file(
-    output_path_metric_client_served(current_period),
-    metric_client_served
-)
-
-# Reset metrics (CPN: := [])
-metric_drive_route = []
-metric_vehicle_unloads = []
-metric_client_state = []
-metric_vehicle_state = []
-metric_client_request = []
-metric_client_request_sensor = []
-metric_client_served = []
-
-                                                      """, # 'action\nlet\n  val _ = write_metric_drive_routes_to_file(output_path_metric_drive_routes(!current_period), !metric_drive_route);\n  val _ = write_metric_vehicle_unloads_to_file(output_path_metric_vehicle_unloads(!current_period), !metric_vehicle_unloads);\n  val _ = write_metric_client_states_to_file(output_path_metric_client_states(!current_period), !metric_client_state);\n  val _ = write_metric_vehicle_states_to_file(output_path_metric_vehicle_states(!current_period), !metric_vehicle_state);\n  (* val _ = write_metric_client_requests_to_file(output_path_metric_client_requests(!current_period), !metric_client_request); *)\n  (* val _ = write_metric_client_requests_to_file(output_path_metric_client_requests_sensor(!current_period), !metric_client_request_sensor); *)\n  val _ = write_metric_client_served_to_file(output_path_metric_client_served(!current_period), !metric_client_served);\nin\n  metric_drive_route := [];\n  metric_vehicle_unloads := [];\n  metric_client_state := [];\n  metric_vehicle_state := [];\n  metric_client_request := [];\n  metric_client_request_sensor := [];\n  metric_client_served := [];\n()\nend;',
+                                                      action=action_scheduler_write_metrics,
+                                                      priority=P_LOW,
                                                       transition_delay=0)
     cpn.add_transition(trans_objs['scheduler.WriteMetrics'])
     cpn.add_arc(
@@ -1123,42 +1119,42 @@ metric_client_served = []
     cpn.add_arc(
         Arc(source=place_objs['main.RegisteredVehicles'], target=trans_objs['main.AddVehicle'], expression='v_id'))
     cpn.add_arc(Arc(source=trans_objs['main.AddVehicle'], target=place_objs['main.AvailableVehicles'],
-                    expression='v_id::v_ids'))
+                    expression='[[v_id] + v_ids]'))
     cpn.add_arc(Arc(source=trans_objs['main.AddVehicle'], target=place_objs['main.FreeVehicle'], expression='v_id'))
     cpn.add_arc(Arc(source=place_objs['main.RegisteredClients'], target=trans_objs['main.AddClient'], expression='c'))
     cpn.add_arc(Arc(source=place_objs['main.ClientStates'], target=trans_objs['main.AddClient'], expression='c_sts'))
     cpn.add_arc(Arc(source=place_objs['main.AvailableClients'], target=trans_objs['main.AddClient'], expression='cs'))
     cpn.add_arc(Arc(source=trans_objs['main.AddClient'], target=place_objs['main.ClientStates'],
-                    expression='{id = c, cap = 0}::c_sts'))
+                    expression='[[{"id": c, "cap": 0}] + c_sts]'))
     cpn.add_arc(
-        Arc(source=trans_objs['main.AddClient'], target=place_objs['main.AvailableClients'], expression='c::cs'))
+        Arc(source=trans_objs['main.AddClient'], target=place_objs['main.AvailableClients'], expression='[[c] + cs]'))
     cpn.add_arc(Arc(source=trans_objs['main.AddClient'], target=place_objs['main.SensorScheduler'], expression='c'))
     cpn.add_arc(Arc(source=place_objs['main.ClientStates'], target=trans_objs['main.SetState'], expression='c_sts'))
     cpn.add_arc(Arc(source=place_objs['main.ClientStateUpdate'], target=trans_objs['main.SetState'], expression='c_st'))
-    cpn.add_arc(Arc(source=trans_objs['main.SetState'], target=place_objs['main.ClientStates'], expression='c_sts_new'))
+    cpn.add_arc(Arc(source=trans_objs['main.SetState'], target=place_objs['main.ClientStates'], expression='[cs_new]'))
     cpn.add_arc(Arc(source=place_objs['main.ClientRequest'], target=trans_objs['main.MergeRequests'], expression='cr1'))
     cpn.add_arc(Arc(source=place_objs['main.ClientRequest'], target=trans_objs['main.MergeRequests'], expression='cr'))
     cpn.add_arc(Arc(source=trans_objs['main.MergeRequests'], target=place_objs['main.ClientRequest'], expression='cr2'))
     cpn.add_arc(Arc(source=place_objs['main.Route'], target=trans_objs['main.UpdateRoute'], expression='rt'))
     cpn.add_arc(Arc(source=place_objs['main.Map'], target=trans_objs['main.UpdateRoute'], expression='rts'))
     cpn.add_arc(Arc(source=trans_objs['main.UpdateRoute'], target=place_objs['main.Map'],
-                    expression='update_route_map(rt, rts)'))
+                    expression='[update_route_map(rt, rts)]'))
     cpn.add_arc(Arc(source=place_objs['main.ClientRequest'], target=trans_objs['main.Metric'], expression='cr'))
     cpn.add_arc(Arc(source=trans_objs['main.Metric'], target=place_objs['main.ClientRequest'], expression='cr'))
     cpn.add_arc(Arc(source=place_objs['main.SensorScheduler'], target=trans_objs['main.Measure'], expression='c'))
     cpn.add_arc(Arc(source=place_objs['main.ClientStates'], target=trans_objs['main.Measure'], expression='c_sts'))
     cpn.add_arc(Arc(source=trans_objs['main.Measure'], target=place_objs['main.SensorScheduler'],
                     expression='c@+sensor_measure_period'))
-    cpn.add_arc(Arc(source=trans_objs['main.Measure'], target=place_objs['main.ClientStates'], expression='c_sts'))
+    cpn.add_arc(Arc(source=trans_objs['main.Measure'], target=place_objs['main.ClientStates'], expression='[c_sts]'))
     cpn.add_arc(Arc(source=trans_objs['main.Measure'], target=place_objs['main.ClientRequest'],
-                    expression='if #cap c_st >= client_cap_full then 1`{c_id =  # id c_st, r_time = time(), overflow = (#cap c_st >= client_cap_overflow)}  else empty '))
+                    expression='[{"c_id": c_st["id"], "r_time": time(), "overflow": (c_st["cap"] >= client_cap_overflow)}] if c_st["cap"] >= client_cap_full else []'))
     cpn.add_arc(Arc(source=place_objs['init_client_states.Partitions'], target=trans_objs['init_client_states.Load'],
                     expression='client_state_partition'))
     cpn.add_arc(Arc(source=trans_objs['init_client_states.Load'], target=place_objs['main.ClientStateUpdate'],
                     expression='c0'))
     cpn.add_arc(
         Arc(source=place_objs['init_client_states.Init'], target=trans_objs['init_client_states.LoadPartitions'],
-            expression='1'))
+            expression='i'))
     cpn.add_arc(
         Arc(source=trans_objs['init_client_states.LoadPartitions'], target=place_objs['init_client_states.Partitions'],
             expression='csp0'))
@@ -1169,11 +1165,11 @@ metric_client_served = []
                     expression='r'))
     cpn.add_arc(
         Arc(source=place_objs['main.CurrentRoutes'], target=trans_objs['execute_route.StartRoute'], expression='vrs'))
-    cpn.add_arc(Arc(source=trans_objs['execute_route.StartRoute'], target=place_objs['main.Map'], expression='rts'))
+    cpn.add_arc(Arc(source=trans_objs['execute_route.StartRoute'], target=place_objs['main.Map'], expression='[rts]'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.StartRoute'], target=place_objs['execute_route.Driving'],
-                    expression='r1@t'))
+                    expression='r1@+t'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.StartRoute'], target=place_objs['main.CurrentRoutes'],
-                    expression='r1::vrs'))
+                    expression='[[r1] + vrs]'))
     cpn.add_arc(
         Arc(source=place_objs['execute_route.Driving'], target=trans_objs['execute_route.Serve'], expression='r'))
     cpn.add_arc(
@@ -1181,10 +1177,10 @@ metric_client_served = []
     cpn.add_arc(
         Arc(source=trans_objs['execute_route.Serve'], target=place_objs['execute_route.Serving'], expression='r1'))
     cpn.add_arc(
-        Arc(source=trans_objs['execute_route.Serve'], target=place_objs['main.ClientStates'], expression='c_sts'))
+        Arc(source=trans_objs['execute_route.Serve'], target=place_objs['main.ClientStates'], expression='[c_sts]'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.Serve'], target=place_objs['execute_route.ServedClient'],
-                    expression='#c_id served_client'))
-    cpn.add_arc(Arc(source=trans_objs['execute_route.Serve'], target=place_objs['execute_route.Metric'],
+                    expression='served_client["c_id"]'))
+    cpn.add_arc(Arc(source=trans_objs['execute_route.Serve'], target=place_objs['execute_route.Metric_SC'],
                     expression='served_client'))
     cpn.add_arc(
         Arc(source=trans_objs['execute_route.Serve'], target=place_objs['main.ClientStateUpdate'], expression='c_st'))
@@ -1199,18 +1195,18 @@ metric_client_served = []
     cpn.add_arc(Arc(source=place_objs['main.ModelMeta'], target=trans_objs['execute_route.FinishVehicleRoute'],
                     expression='mm_batch'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.FinishVehicleRoute'], target=place_objs['main.FreeVehicle'],
-                    expression='#id v'))
+                    expression='v["id"]'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.FinishVehicleRoute'], target=place_objs['main.ModelMeta'],
                     expression='mm_batch1'))
     cpn.add_arc(Arc(source=place_objs['main.ModelMeta'], target=trans_objs['execute_route.RoutesFinished'],
                     expression='mm_batch'))
     cpn.add_arc(
         Arc(source=trans_objs['execute_route.RoutesFinished'], target=place_objs['execute_route.FinishedRoutes'],
-            expression='1`(#day mm_batch)@(time())'))
+            expression='[mm_batch["day"]]@+time()'))
     cpn.add_arc(Arc(source=place_objs['execute_route.Unloading'], target=trans_objs['execute_route.WaitAtUnload'],
                     expression='r'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.WaitAtUnload'], target=place_objs['execute_route.Waiting'],
-                    expression='r@t'))
+                    expression='r@+t'))
     cpn.add_arc(
         Arc(source=place_objs['execute_route.Driving'], target=trans_objs['execute_route.Park'], expression='r'))
     cpn.add_arc(Arc(source=place_objs['main.CurrentRoutes'], target=trans_objs['execute_route.Park'], expression='vrs'))
@@ -1219,14 +1215,14 @@ metric_client_served = []
     cpn.add_arc(
         Arc(source=trans_objs['execute_route.Park'], target=place_objs['execute_route.Depot'], expression='vrs2'))
     cpn.add_arc(
-        Arc(source=trans_objs['execute_route.Park'], target=place_objs['main.CurrentRoutes'], expression='vrs1'))
+        Arc(source=trans_objs['execute_route.Park'], target=place_objs['main.CurrentRoutes'], expression='[vrs1]'))
     cpn.add_arc(
         Arc(source=place_objs['execute_route.Waiting'], target=trans_objs['execute_route.Drive'], expression='r'))
     cpn.add_arc(Arc(source=place_objs['main.Map'], target=trans_objs['execute_route.Drive'], expression='rts'))
     cpn.add_arc(
         Arc(source=place_objs['main.CurrentRoutes'], target=trans_objs['execute_route.Drive'], expression='vrs'))
     cpn.add_arc(
-        Arc(source=trans_objs['execute_route.Drive'], target=place_objs['execute_route.Driving'], expression='r1@t'))
+        Arc(source=trans_objs['execute_route.Drive'], target=place_objs['execute_route.Driving'], expression='r1@+t'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.Drive'], target=place_objs['main.Map'], expression='rts'))
     cpn.add_arc(
         Arc(source=trans_objs['execute_route.Drive'], target=place_objs['main.CurrentRoutes'], expression='vrs1'))
@@ -1235,21 +1231,18 @@ metric_client_served = []
     cpn.add_arc(
         Arc(source=trans_objs['execute_route.Unload'], target=place_objs['execute_route.Unloading'], expression='r1'))
     cpn.add_arc(
-        Arc(source=trans_objs['execute_route.Unload'], target=place_objs['execute_route.Metric'], expression='r'))
-    cpn.add_arc(Arc(source=place_objs['execute_route.Metric'], target=trans_objs['execute_route.Save'], expression='r'))
-    cpn.add_arc(Arc(source=place_objs['execute_route.Metric'], target=trans_objs['execute_route.Save'],
-                    expression='served_client'))
-    cpn.add_arc(Arc(source=place_objs['execute_route.Metric'], target=trans_objs['execute_route.Save'], expression='r'))
-    cpn.add_arc(Arc(source=place_objs['execute_route.Metric'], target=trans_objs['execute_route.Save'],
+        Arc(source=trans_objs['execute_route.Unload'], target=place_objs['execute_route.Metric_VR'], expression='r'))
+    cpn.add_arc(Arc(source=place_objs['execute_route.Metric_VR'], target=trans_objs['execute_route.SaveVehicleUnload'], expression='r'))
+    cpn.add_arc(Arc(source=place_objs['execute_route.Metric_SC'], target=trans_objs['execute_route.SaveClientServed'],
                     expression='served_client'))
     cpn.add_arc(
         Arc(source=place_objs['execute_route.Depot'], target=trans_objs['execute_route.WaitAtDepot'], expression='r'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.WaitAtDepot'], target=place_objs['execute_route.Waiting'],
-                    expression='r@t'))
+                    expression='r@+t'))
     cpn.add_arc(Arc(source=place_objs['execute_route.Serving'], target=trans_objs['execute_route.WaitAtClient'],
                     expression='r'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.WaitAtClient'], target=place_objs['execute_route.Waiting'],
-                    expression='r@t'))
+                    expression='r@+t'))
     cpn.add_arc(Arc(source=place_objs['main.Map'], target=trans_objs['dynamic_algorithm.DynamicRequestHandle'],
                     expression='rts'))
     cpn.add_arc(
@@ -1258,30 +1251,30 @@ metric_client_served = []
     cpn.add_arc(Arc(source=place_objs['dynamic_algorithm.InProgress'],
                     target=trans_objs['dynamic_algorithm.DynamicRequestHandle'], expression='dcr'))
     cpn.add_arc(Arc(source=trans_objs['dynamic_algorithm.DynamicRequestHandle'], target=place_objs['main.Map'],
-                    expression='rts'))
+                    expression='[rts]'))
     cpn.add_arc(
         Arc(source=trans_objs['dynamic_algorithm.DynamicRequestHandle'], target=place_objs['main.CurrentRoutes'],
-            expression='vrs'))
+            expression='[vrs]'))
     cpn.add_arc(Arc(source=trans_objs['dynamic_algorithm.DynamicRequestHandle'],
                     target=place_objs['dynamic_algorithm.IgnoredUnableToHandle'],
-                    expression='#ignored_requests dyn_req_res'))
+                    expression='dyn_req_res["ignored_requests"]'))
     cpn.add_arc(Arc(source=trans_objs['dynamic_algorithm.DynamicRequestHandle'],
-                    target=place_objs['dynamic_algorithm.RouteUpdateGroup'], expression='#route_updates dyn_req_res'))
+                    target=place_objs['dynamic_algorithm.RouteUpdateGroup'], expression='dyn_req_res["route_updates"]'))
     cpn.add_arc(Arc(source=place_objs['dynamic_algorithm.RouteUpdateGroup'],
                     target=trans_objs['dynamic_algorithm.ApplyRouteUpdate'], expression='rug'))
     cpn.add_arc(Arc(source=place_objs['main.CurrentRoutes'], target=trans_objs['dynamic_algorithm.ApplyRouteUpdate'],
                     expression='vrs'))
     cpn.add_arc(Arc(source=trans_objs['dynamic_algorithm.ApplyRouteUpdate'], target=place_objs['main.CurrentRoutes'],
-                    expression='vrs1'))
+                    expression='[vrs1]'))
     cpn.add_arc(
         Arc(source=trans_objs['dynamic_algorithm.ApplyRouteUpdate'], target=place_objs['dynamic_algorithm.InProgress'],
-            expression='dcrs'))
+            expression='[dcrs]'))
     cpn.add_arc(
         Arc(source=place_objs['main.ClientRequest'], target=trans_objs['dynamic_algorithm.Accept'], expression='cr'))
     cpn.add_arc(Arc(source=place_objs['main.DynamicRequestEnabled'], target=trans_objs['dynamic_algorithm.Accept'],
                     expression='i'))
     cpn.add_arc(Arc(source=trans_objs['dynamic_algorithm.Accept'], target=place_objs['dynamic_algorithm.InProgress'],
-                    expression='(cr, 1)'))
+                    expression='[{"_$1": cr, "_$2": 1}]'))
     cpn.add_arc(
         Arc(source=trans_objs['dynamic_algorithm.Accept'], target=place_objs['main.ClientRequest'], expression='cr'))
     cpn.add_arc(Arc(source=trans_objs['dynamic_algorithm.Accept'], target=place_objs['main.DynamicRequestEnabled'],
@@ -1294,19 +1287,19 @@ metric_client_served = []
         Arc(source=trans_objs['dynamic_algorithm.Skip'], target=place_objs['dynamic_algorithm.IgnoredAttemptsExceeded'],
             expression='dcr'))
     cpn.add_arc(
-        Arc(source=trans_objs['dynamic_algorithm.Skip'], target=place_objs['main.CurrentRoutes'], expression='vrs'))
+        Arc(source=trans_objs['dynamic_algorithm.Skip'], target=place_objs['main.CurrentRoutes'], expression='[vrs]'))
     cpn.add_arc(Arc(source=place_objs['init_route_states.Partitions'], target=trans_objs['init_route_states.Load'],
                     expression='route_partition'))
-    cpn.add_arc(Arc(source=trans_objs['init_route_states.Load'], target=place_objs['main.Route'], expression='(!r0)'))
+    cpn.add_arc(Arc(source=trans_objs['init_route_states.Load'], target=place_objs['main.Route'], expression='r0'))
     cpn.add_arc(Arc(source=place_objs['init_route_states.Init'], target=trans_objs['init_route_states.LoadPartitions'],
-                    expression='1'))
+                    expression='i'))
     cpn.add_arc(
         Arc(source=trans_objs['init_route_states.LoadPartitions'], target=place_objs['init_route_states.Partitions'],
             expression='rp0'))
-    cpn.add_arc(Arc(source=place_objs['init_clients.Init'], target=trans_objs['init_clients.Load'], expression='1'))
+    cpn.add_arc(Arc(source=place_objs['init_clients.Init'], target=trans_objs['init_clients.Load'], expression='i'))
     cpn.add_arc(
         Arc(source=trans_objs['init_clients.Load'], target=place_objs['main.RegisteredClients'], expression='cl0'))
-    cpn.add_arc(Arc(source=place_objs['init_vehicles.Init'], target=trans_objs['init_vehicles.Load'], expression='1'))
+    cpn.add_arc(Arc(source=place_objs['init_vehicles.Init'], target=trans_objs['init_vehicles.Load'], expression='i'))
     cpn.add_arc(Arc(source=trans_objs['init_vehicles.Load'], target=place_objs['main.RegisteredVehicles'],
                     expression='vid0'))
     cpn.add_arc(Arc(source=place_objs['main.AvailableClients'], target=trans_objs['batch_algorithm.WriteInput'],
@@ -1315,18 +1308,26 @@ metric_client_served = []
                     expression='v_ids'))
     cpn.add_arc(Arc(source=place_objs['main.BatchTrainEnabled'], target=trans_objs['batch_algorithm.WriteInput'],
                     expression='i'))
+    cpn.add_arc(Arc(source=place_objs['scheduler.ThisPeriod'], target=trans_objs['batch_algorithm.WriteInput'],
+                    expression='tp'))
     cpn.add_arc(Arc(source=trans_objs['batch_algorithm.WriteInput'], target=place_objs['main.AvailableClients'],
-                    expression='cs'))
+                    expression='[cs]'))
     cpn.add_arc(Arc(source=trans_objs['batch_algorithm.WriteInput'], target=place_objs['main.AvailableVehicles'],
-                    expression='v_ids'))
+                    expression='[v_ids]'))
+    cpn.add_arc(Arc(source=trans_objs['batch_algorithm.WriteInput'], target=place_objs['scheduler.ThisPeriod'],
+                    expression='tp'))
     cpn.add_arc(Arc(source=trans_objs['batch_algorithm.WriteInput'], target=place_objs['main.ModelMeta'],
-                    expression='{day=(!current_period),v_ids=v_ids}'))
+                    expression='{"day": tp, "v_ids": v_ids}'))
     cpn.add_arc(Arc(source=trans_objs['batch_algorithm.WriteInput'], target=place_objs['main.PendingVehicleRoute'],
-                    expression='(!batch_routes)'))
+                    expression='batch_routes'))
     cpn.add_arc(
         Arc(source=place_objs['scheduler.Period'], target=trans_objs['scheduler.ScheduleNext'], expression='tok'))
+    cpn.add_arc(Arc(source=place_objs['scheduler.ThisPeriod'], target=trans_objs['scheduler.ScheduleNext'],
+                    expression='tp'))
     cpn.add_arc(Arc(source=trans_objs['scheduler.ScheduleNext'], target=place_objs['scheduler.Period'],
                     expression='(tok+1)@+604800'))
+    cpn.add_arc(Arc(source=trans_objs['scheduler.ScheduleNext'], target=place_objs['scheduler.ThisPeriod'],
+                    expression='tp+1'))
     cpn.add_arc(
         Arc(source=trans_objs['scheduler.ScheduleNext'], target=place_objs['scheduler.PeriodBegin'], expression='tok'))
     cpn.add_arc(Arc(source=trans_objs['scheduler.ScheduleNext'], target=place_objs['scheduler.PeriodEndToken'],
@@ -1357,13 +1358,14 @@ metric_client_served = []
                     expression='tok'))
     # marking.set_tokens('main.FreeVehicle', []) # ['empty', '']
     # marking.set_tokens('main.ClientRequest', []) # ['empty', '']
-    marking.set_tokens('main.AvailableVehicles', ['[]']) # ['empty', '']
-    marking.set_tokens('main.AvailableClients', ['[]']) # ['empty', '']
-    marking.set_tokens('main.ClientStates', ['[]'])
+    marking.set_tokens('main.AvailableVehicles', [[]])
+    marking.set_tokens('main.AvailableClients', [[]])
+    marking.set_tokens('main.ClientStates', [[]])
     # marking.set_tokens('main.RegisteredClients', []) # ['empty']
     # marking.set_tokens('main.RegisteredVehicles', []) # ['empty']
     # marking.set_tokens('main.ClientStateUpdate', [''])
-    marking.set_tokens('main.Map', ['[]'])
+    marking.set_tokens('main.Map', [[]])
+    marking.set_tokens('main.CurrentRoutes', [[]])
     # marking.set_tokens('main.Route', [''])
     # marking.set_tokens('main.ModelMeta', ['', ''])
     # marking.set_tokens('main.BatchTrainEnabled', ['', ''])
@@ -1381,17 +1383,188 @@ metric_client_served = []
     marking.set_tokens('init_clients.Init', [1])
     marking.set_tokens('init_vehicles.Init', [1])
     marking.set_tokens('scheduler.Period', [1])
+    marking.set_tokens('scheduler.ThisPeriod', [0])
+
+    _orig_fire_transition = cpn.fire_transition
+
+    def fire_transition(t, marking, context, binding=None):
+        _sim_time[0] = marking.global_clock
+        return _orig_fire_transition(t, marking, context, binding)
+
+    cpn.fire_transition = fire_transition
+
+    return cpn, marking, context
 
 
+# Session caches one SimulationRuntime (owns marking + context). Legacy triple keys
+# (mtdvrptw_cpn / _marking / _context / _cpn_built) are ignored — never rehydrate them.
+STREAMLIT_SESSION_RUNTIME = "mtdvrptw_runtime"
+
+METRIC_COLLECTOR_ENV_KEYS = (
+    "metric_client_state",
+    "metric_vehicle_state",
+    "metric_drive_route",
+    "metric_vehicle_unloads",
+    "metric_client_served",
+    "metric_client_request_sensor",
+    "metric_client_request",
+    "handled_dynamic_client_requests",
+)
 
 
-    viz = visualizer.CPNGraphViz()
-    viz.apply(cpn, marking, format="pdf")
-    # viz.view()
-    viz.view_interactive()
+def clear_metric_collectors(context: EvaluationContext) -> None:
+    """Empty in-memory metric lists (e.g. after Streamlit Reset)."""
+    for key in METRIC_COLLECTOR_ENV_KEYS:
+        value = context.env.get(key)
+        if isinstance(value, list):
+            value.clear()
 
-    simulate_until_deadlock(cpn, marking, context)
 
+def sync_sim_time_from_marking(context: EvaluationContext, marking: Marking) -> None:
+    """Keep build_net's time() helper aligned with marking.global_clock (e.g. after Reset)."""
+    box = context.env.get("_sim_time")
+    if isinstance(box, list) and box:
+        box[0] = marking.global_clock
+
+
+def reset_run_mutables(context: EvaluationContext) -> None:
+    """Restore routes side state that lives outside the marking (Streamlit Reset).
+
+    ``batch_routes`` is updated via EvaluationContext.env / sim_user. Period lives on
+    ``scheduler.ThisPeriod`` and is restored with the marking.
+    """
+    routes = context.env.get("batch_routes")
+    if isinstance(routes, list):
+        routes.clear()
+    import sim_user
+
+    if isinstance(sim_user.batch_routes, list) and sim_user.batch_routes is not routes:
+        sim_user.batch_routes.clear()
+
+
+def get_or_build_runtime_for_streamlit(user_code, session_state) -> SimulationRuntime:
+    """Build once per Streamlit session; return the cached SimulationRuntime.
+
+    The runtime owns the live Marking and EvaluationContext. Metric collectors live
+    on ``runtime.context.env``; Reset clears those lists in place via
+    ``clear_metric_collectors`` (does not rebuild the context). If an upgraded app
+    still has legacy cpn/marking/context session keys but no runtime, those keys are
+    ignored and a fresh runtime is built — do not treat an old Marking as a runtime.
+    """
+    cached = session_state.get(STREAMLIT_SESSION_RUNTIME)
+    if isinstance(cached, SimulationRuntime):
+        return cached
+    cpn, marking, context = build_net(user_code)
+    runtime = SimulationRuntime(cpn, marking, context)
+    session_state[STREAMLIT_SESSION_RUNTIME] = runtime
+    return runtime
+
+
+def _configure_simulation_logging():
+    import logging
+    import sys
+    from pathlib import Path
+
+    log = logging.getLogger("cpn.sim")
+    if log.handlers:
+        return log
+
+    log.setLevel(logging.INFO)
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    log.addHandler(handler)
+
+    log_path = Path(__file__).resolve().parents[1] / "simulate" / "cpn_sim.log"
+    file_handler = logging.FileHandler(log_path, encoding="utf-8")
+    file_handler.setFormatter(handler.formatter)
+    log.addHandler(file_handler)
+    log.info("Simulation logging to stderr and %s", log_path)
+    return log
+
+
+class LoggingCPNStreamlitVisualizer(CPNStreamlitVisualizer):
+    """Mirror transition results to stderr/log file; keep Streamlit status UI unchanged.
+
+    Construct with ``runtime=`` so marking/context stay on SimulationRuntime.
+    ``session_key`` caches that runtime in Streamlit session state (not a Marking).
+    """
+
+    def _log_sim_error(self, exc: BaseException, *, prefix: str) -> None:
+        import traceback
+
+        log = _configure_simulation_logging()
+        self._record_sim_error(exc)
+        trace = traceback.format_exc()
+        log.error("%s: %s", prefix, exc)
+        log.error(trace.rstrip())
+
+    def _reset_simulation(self):
+        super()._reset_simulation()
+        # Marking restored from runtime initial deepcopy; collectors live on context.
+        clear_metric_collectors(self.context)
+        sync_sim_time_from_marking(self.context, self.marking)
+        reset_run_mutables(self.context)
+
+    def fire(self, transition_name: str) -> dict:
+        import streamlit as st
+
+        log = _configure_simulation_logging()
+        info = super().fire(transition_name)
+        error = st.session_state.get(self._k("sim_error"))
+        if error:
+            log.error("Failed to fire %s: %s", transition_name, error)
+            trace = st.session_state.get(self._k("sim_error_trace"))
+            if trace:
+                log.error(trace.rstrip())
+        else:
+            log.info("Fired %s at clock %s", transition_name, self.marking.global_clock)
+        return info
+
+    def render(self, height: int = 800):
+        import streamlit as st
+
+        super().render(height=height)
+        guard_errors = self.context.guard_errors
+        if not guard_errors:
+            return
+        log = _configure_simulation_logging()
+        seen_key = self._k("logged_guard_errors")
+        seen = st.session_state.setdefault(seen_key, set())
+        for name, message in guard_errors.items():
+            token = f"{name}:{message}"
+            if token in seen:
+                continue
+            seen.add(token)
+            log.error("Guard evaluation failed for %s: %s", name, message)
+
+
+def execute(user_code):
+    import streamlit as st
+    import sys
+    from streamlit.web import cli as stcli
+
+    if "streamlit" not in sys.modules or not sys.modules["streamlit"].runtime.exists():
+        sys.argv = ["streamlit", "run", sys.argv[0]]
+        sys.exit(stcli.main())
+
+    _configure_simulation_logging()
+
+    st.set_page_config(layout="wide", page_title="CPN-py Visualizer")
+    st.title("CPN-py Interactive Visualizer")
+
+    runtime = get_or_build_runtime_for_streamlit(user_code, st.session_state)
+    viz = LoggingCPNStreamlitVisualizer(
+        runtime=runtime,
+        session_key=STREAMLIT_SESSION_RUNTIME,
+    )
+    viz.register_monitor(
+        "Drive enabled",
+        lambda cpn, marking: True,
+        before=True,
+        transition_name="execute_route.Drive",
+        default_enabled=False
+    )
+    viz.render(height=800)
 
 
 if __name__ == '__main__':
@@ -1409,9 +1582,10 @@ if __name__ == '__main__':
             sys.path.pop(0)
 
 
+    project_root = Path(__file__).resolve().parents[1]
     user_mod = load_user_module(
-        project_src="../../..",
-        entry_module="global"
+        project_src=str(project_root),
+        entry_module="sim_user"
     )
 
     execute(user_mod)
