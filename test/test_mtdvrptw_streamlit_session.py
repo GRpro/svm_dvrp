@@ -27,7 +27,6 @@ def test_get_or_build_runtime_reuses_runtime_and_metric_lists():
     assert setup.USE_PRETRAINED_BATCH_MODEL is True
 
     sim_user = _load_sim_user()
-    sim_user.batch_routes = []
 
     from swmdcvrptw.mtdvrptw import STREAMLIT_SESSION_RUNTIME, get_or_build_runtime_for_streamlit
 
@@ -50,7 +49,6 @@ def test_write_metrics_keeps_rows_across_streamlit_style_rerun():
     assert setup.USE_PRETRAINED_BATCH_MODEL is True
 
     sim_user = _load_sim_user()
-    sim_user.batch_routes = []
 
     for stale in METRIC_DIR.glob("metric_*_1.csv"):
         stale.unlink(missing_ok=True)
@@ -139,26 +137,18 @@ def test_sync_sim_time_from_marking_after_reset_style_clock():
     assert runtime.context.env["time"]() == 0
 
 
-def test_reset_run_mutables_clears_routes_and_marking_restores_this_period():
-    """Reset clears batch_routes; ThisPeriod comes back from the initial marking."""
-    from swmdcvrptw.mtdvrptw import get_or_build_runtime_for_streamlit, reset_run_mutables
+def test_reset_marking_restores_this_period():
+    """Reset restores ThisPeriod from the initial marking (no batch_routes mutable)."""
+    from swmdcvrptw.mtdvrptw import get_or_build_runtime_for_streamlit
 
     sim_user = _load_sim_user()
-    sim_user.batch_routes = []
     session = {}
     runtime = get_or_build_runtime_for_streamlit(sim_user, session)
 
     assert runtime.marking.get_multiset("scheduler.ThisPeriod").tokens[0].value == 0
-    # Simulate mid-run period counter (would be set by ScheduleNext arcs).
     runtime.marking.set_tokens("scheduler.ThisPeriod", [2])
-    runtime.context.env["batch_routes"].append({"probe": "route"})
-    if sim_user.batch_routes is not runtime.context.env["batch_routes"]:
-        sim_user.batch_routes.append({"probe": "route-mod"})
 
-    reset_run_mutables(runtime.context)
     runtime.reset_marking()
-    assert runtime.context.env["batch_routes"] == []
-    assert sim_user.batch_routes == []
     assert runtime.marking.get_multiset("scheduler.ThisPeriod").tokens[0].value == 0
 
 
@@ -167,7 +157,6 @@ def test_schedule_next_increments_this_period():
     from swmdcvrptw.mtdvrptw import get_or_build_runtime_for_streamlit
 
     sim_user = _load_sim_user()
-    sim_user.batch_routes = []
     runtime = get_or_build_runtime_for_streamlit(sim_user, {})
     cpn, marking, context = runtime.cpn, runtime.marking, runtime.context
 

@@ -109,6 +109,16 @@ def vehicle_routes_to_tokens(v_objs: List[VehicleRoute]) -> List[ProductToken]:
     ]
 
 
+def vehicle_routes_to_timed_tokens(v_objs: List[VehicleRoute]) -> List:
+    """Product values wrapped with absolute CPN timestamps for deposit."""
+    from cpnpy.cpn.cpn_imp import Token
+
+    return [
+        Token(product, vr.timestamp)
+        for product, vr in zip(vehicle_routes_to_tokens(v_objs), v_objs)
+    ]
+
+
 def dcr_to_token(dcr_obj) -> ProductToken:
     return dynamic_client_request_product_token(
         {
