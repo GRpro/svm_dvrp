@@ -57,12 +57,12 @@ def test_initial_marking_places_exist_in_net():
         ),
         (
             "main.Metric",
-            {"cr": {"c_id": 1, "r_time": 10}},
+            {"cr": {"c_id": 1, "r_time": 10}, "m_sensor": []},
             True,
         ),
         (
             "dynamic_algorithm.Accept",
-            {"cr": {"c_id": 1, "r_time": 10}, "i": None},
+            {"cr": {"c_id": 1, "r_time": 10}, "i": None, "m_handled": []},
             False,
         ),
     ],
@@ -112,23 +112,42 @@ def test_dynamic_algorithm_disabled_via_setup_flag():
         "c": "c1",
         "cr": {"c_id": "c1", "r_time": 10, "overflow": False},
         "i": 1,
+        "m_handled": [],
     }
     assert context.evaluate_guard(measure.guard_expr, binding) is False
     assert context.evaluate_guard(accept.guard_expr, binding) is False
 
 
 def test_main_metric_guard_with_populated_sensor():
-    """Regression: genexpr guards must see cr after metric_client_request_sensor grows."""
+    """Regression: genexpr guards must see cr after m_sensor grows."""
     global_mod = _load_global_module()
     from swmdcvrptw.mtdvrptw import build_net
 
     cpn, _marking, context = build_net(global_mod)
     transition = cpn.get_transition_by_name("main.Metric")
-    context.env["metric_client_request_sensor"] = [
-        {"c_id": 99, "r_time": 0, "overflow": False},
-    ]
-    binding = {"cr": {"c_id": 1, "r_time": 10, "overflow": False}}
+    binding = {
+        "cr": {"c_id": 1, "r_time": 10, "overflow": False},
+        "m_sensor": [{"c_id": 99, "r_time": 0, "overflow": False}],
+    }
     assert context.evaluate_guard(transition.guard_expr, binding) is True
+
+
+def test_build_net_has_no_env_metric_collectors():
+    global_mod = _load_global_module()
+    from swmdcvrptw.mtdvrptw import build_net
+
+    _cpn, marking, context = build_net(global_mod)
+    for key in (
+        "metric_drive_route",
+        "metric_client_state",
+        "metric_vehicle_state",
+        "handled_dynamic_client_requests",
+        "_sim_time",
+    ):
+        assert key not in context.env
+    drive = marking.get_multiset("metrics.DriveRoute").tokens
+    assert len(drive) == 1
+    assert drive[0].value == []
 
 
 def test_start_route_guard_accepts_dict_vehicle_route_token():

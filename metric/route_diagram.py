@@ -2,11 +2,8 @@ import pandas as pd
 import plotly.graph_objects as go
 import os
 
-def compute(period):
-    # File paths
-    actual_path = os.path.join("..", "simulate", "metric", f"metric_vehicle_states_{period}.csv")
-    expected_path = os.path.join("..", "simulate", "metric", f"metric_vehicle_states_expected_{period}.csv")
-
+def compute(actual_path=os.path.join("..", "simulate", "metric", f"metric_vehicle_states_1.csv"),
+            expected_path=os.path.join("..", "simulate", "metric", f"metric_vehicle_states_expected_1.csv")):
     # Load data
     actual_df = pd.read_csv(actual_path)
     expected_df = pd.read_csv(expected_path)

@@ -3,9 +3,9 @@ from statistics import mean, median, stdev
 import os
 
 
-def compute(period):
+def compute(path=os.path.join(os.path.pardir, 'simulate', 'metric', f'metric_client_served_1.csv')):
     # Load the data
-    df = pd.read_csv(os.path.join(os.path.pardir, 'simulate', 'metric', f'metric_client_served_{period}.csv'))
+    df = pd.read_csv(path)
 
 
     # --- Count service frequency per client

@@ -3,11 +3,10 @@ import os
 from statistics import mean, median, stdev
 
 
-def compute(period):
+def compute(path):
 
     # Load the data
-    drive_path = os.path.join("..", "simulate", "metric", f"metric_drive_routes_{period}.csv")
-    drive_df = pd.read_csv(drive_path)
+    drive_df = pd.read_csv(path)
 
     # Group by vehicle and collect distances and times
     vehicle_metrics = drive_df.groupby('vehicle_id').agg({

@@ -3,9 +3,9 @@ from statistics import mean, median, stdev
 import os
 
 
-def compute(period):
+def compute(path=os.path.join(os.path.pardir, 'simulate', 'metric', f'metric_vehicle_unloads_1.csv')):
     # Load the data
-    unload_data = pd.read_csv(os.path.join(os.path.pardir, 'simulate', 'metric', f'metric_vehicle_unloads_{period}.csv'))
+    unload_data = pd.read_csv(path)
 
 
     # --- Define metrics to compute

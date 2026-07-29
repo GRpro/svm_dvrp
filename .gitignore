@@ -7,3 +7,7 @@ __pycache__
 .venv
 
 docs/*
+
+# Offline OCEL exports (large; regenerate via sim_ocel.py)
+simulate/ocel/
+*.jsonocel

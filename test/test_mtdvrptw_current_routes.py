@@ -160,7 +160,7 @@ def test_serve_then_wait_at_client_no_double_service_when_leave_at_zero_extra():
     assert not _ready_tokens(marking, "execute_route.Serving")
 
     marking.global_clock = leave_at
-    context.env["_sim_time"][0] = leave_at
+    # time() reads marking.global_clock; no _sim_time box.
     assert _ready_tokens(marking, "execute_route.Serving")
 
     cpn.fire_transition(cpn.get_transition_by_name("execute_route.WaitAtClient"), marking, context)
@@ -218,7 +218,7 @@ def test_handle_with_updates_holds_pending_until_apply(monkeypatch):
     assert len(_tokens(marking, "dynamic_algorithm.RouteUpdateGroup")) == 1
 
     marking.global_clock += 120
-    context.env["_sim_time"][0] = marking.global_clock
+    # time() tracks marking.global_clock
     cpn.fire_transition(
         cpn.get_transition_by_name("dynamic_algorithm.ApplyRouteUpdate"),
         marking,

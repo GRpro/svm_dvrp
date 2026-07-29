@@ -1,9 +1,9 @@
 import os
 import pandas as pd
 
-def compute(period):
+def compute(path=os.path.join(os.path.pardir, 'simulate', 'metric', f'metric_client_states_1.csv')):
     # Load the data
-    df = pd.read_csv(os.path.join(os.path.pardir, 'simulate', 'metric', f'metric_client_states_{period}.csv'))
+    df = pd.read_csv(path)
 
     # Clean booleans
     df['overflow'] = df['overflow'].astype(str).str.lower() == 'true'

@@ -5,10 +5,11 @@ import numpy as np
 from statistics import mean, median, stdev
 from collections import defaultdict
 
-def compute(period):
+def compute(path_actual=os.path.join(os.path.pardir, 'simulate', 'metric', f'metric_vehicle_states_1.csv'),
+            path_expected=os.path.join(os.path.pardir, 'simulate', 'metric', f'metric_vehicle_states_expected_1.csv')):
     # Load the data
-    actual_df = pd.read_csv(os.path.join(os.path.pardir, 'simulate', 'metric', f'metric_vehicle_states_{period}.csv'))
-    expected_df = pd.read_csv(os.path.join(os.path.pardir, 'simulate', 'metric', f'metric_vehicle_states_expected_{period}.csv'))
+    actual_df = pd.read_csv(path_actual)
+    expected_df = pd.read_csv(path_expected)
 
     # === Helper: Match expected and actual by visit index, ignoring unplanned unloads ===
     def match_by_index(expected_df, actual_df, event_filter):
