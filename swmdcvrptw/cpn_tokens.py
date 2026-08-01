@@ -1,6 +1,6 @@
 """CPN product-token adapters — Petri-net encoding, not business logic.
 
-Business code should use domain types from ``datatype`` / ``sim_user``.
+Business code should use domain types from ``datatype`` / ``swmdcvrptw.sim_user``.
 This module converts between those domain objects and cpnpy product-token shapes
 (``_$1`` / ``_$2`` / ``_$3``).
 """
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple, Union
 
-from datatype import Location, Locations, VehicleRoute, VehicleState
+from common.datatype import Location, Locations, VehicleRoute, VehicleState
 
 
 ProductToken = Dict[str, Any]

@@ -7,8 +7,6 @@ from pathlib import Path
 
 import pytest
 
-import setup
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 METRIC_DIR = PROJECT_ROOT / "simulate" / "metric"
 
@@ -24,7 +22,7 @@ PERIOD1_METRIC_STEMS = (
 def _load_sim_user():
     sys.path.insert(0, str(PROJECT_ROOT))
     try:
-        return importlib.import_module("sim_user")
+        return importlib.import_module("swmdcvrptw.sim_user")
     finally:
         sys.path.pop(0)
 
@@ -78,18 +76,15 @@ def _run_until_write_metrics(cpn, marking, context, prefer_write_metrics: bool):
 
 
 def test_week1_pretrained_produces_drive_metrics():
-    assert setup.TRAIN_BATCH_MODEL_ON_STARTUP is False
-    assert setup.USE_PRETRAINED_BATCH_MODEL is True
-
     sim_user = _load_sim_user()
 
     for stale in METRIC_DIR.glob("metric_*_1.csv"):
         stale.unlink(missing_ok=True)
 
     from swmdcvrptw.mtdvrptw import build_net
+    from swmdcvrptw.mtdvrptw import NetConfig
 
-    cpn, marking, context = build_net(sim_user)
-    assert context.env["USE_PRETRAINED_BATCH_MODEL"] is True
+    cpn, marking, context = build_net(sim_user, NetConfig.from_defaults())
 
     _run_until_write_metrics(cpn, marking, context, prefer_write_metrics=True)
 
@@ -100,28 +95,21 @@ def test_week1_pretrained_produces_drive_metrics():
     assert any(float(r["drive_distance"]) > 0 for r in rows)
 
 
-def test_week1_natural_enabled_order_flushes_metrics_before_schedule_next():
-    """Regression: Streamlit-style enabled[0] must flush period-1 metrics at week end.
-
-    Preferring WriteMetrics by name masks a priority race where ScheduleNext
-    (same P_LOW) advances ThisPeriod and crashes on missing period-2 pretrained
-    routes before WriteMetrics can write CSVs.
-    """
-    assert setup.TRAIN_BATCH_MODEL_ON_STARTUP is False
-    assert setup.USE_PRETRAINED_BATCH_MODEL is True
-
+def test_week1_natural_enabled_order_flushes_metrics():
+    """Streamlit-style enabled[0] still reaches WriteMetrics at week end."""
     sim_user = _load_sim_user()
 
     for stale in METRIC_DIR.glob("metric_*_1.csv"):
         stale.unlink(missing_ok=True)
 
     from swmdcvrptw.mtdvrptw import build_net
+    from swmdcvrptw.mtdvrptw import NetConfig
 
-    cpn, marking, context = build_net(sim_user)
-
-    write_metrics = cpn.get_transition_by_name("scheduler.WriteMetrics")
-    schedule_next = cpn.get_transition_by_name("scheduler.ScheduleNext")
-    assert write_metrics.priority < schedule_next.priority
+    cpn, marking, context = build_net(sim_user, NetConfig.from_defaults())
+    assert cpn.get_place_by_name("scheduler.WeekStart") is not None
+    assert cpn.get_transition_by_name("scheduler.StartWeek") is not None
+    assert cpn.get_place_by_name("scheduler.ThisPeriod") is None
+    assert cpn.get_transition_by_name("scheduler.ScheduleNext") is None
 
     _run_until_write_metrics(cpn, marking, context, prefer_write_metrics=False)
 

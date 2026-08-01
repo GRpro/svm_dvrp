@@ -11,7 +11,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 def _load_sim_user():
     sys.path.insert(0, str(PROJECT_ROOT))
     try:
-        return importlib.import_module("sim_user")
+        return importlib.import_module("swmdcvrptw.sim_user")
     finally:
         sys.path.pop(0)
 
@@ -51,7 +51,7 @@ class TestSimUserHelpers(unittest.TestCase):
 
 class TestCpnTokens(unittest.TestCase):
     def test_vehicle_route_token_round_trip(self):
-        from datatype import Location, Locations, VehicleRoute, VehicleState
+        from common.datatype import Location, Locations, VehicleRoute, VehicleState
         from swmdcvrptw import cpn_tokens
 
         vr = VehicleRoute(

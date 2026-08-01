@@ -1,7 +1,7 @@
 import io
 import unittest
 
-from datatype import VehicleRoutes, DynamicRequestResult, ClientRequest, RouteUpdateGroup, VehicleRouteUpdate, Location, \
+from common.datatype import VehicleRoutes, DynamicRequestResult, ClientRequest, RouteUpdateGroup, VehicleRouteUpdate, Location, \
     DynamicClientRequest, RouteUpdateResult, VehicleRoute, VehicleState, Locations
 
 

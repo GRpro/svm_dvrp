@@ -3,7 +3,7 @@
 Ignores ``METRIC_*`` object types so the same projector works before and after
 metric places are removed. Pair OCEL + WriteMetrics goldens from the same seed::
 
-    python sim_ocel.py --seed 0
+    python run_sim_ocel.py --seed 0
     # keep simulate/metric/metric_*_1.csv from WriteMetrics
     python sim_ocel_metrics.py --ocel simulate/ocel/week1.jsonocel
     # projected CSVs land in simulate/ocel/ (not simulate/metric/)
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
-from sim_user import (
+from swmdcvrptw.sim_user import (
     client_cap_full,
     client_cap_overflow,
     update_client_states,
@@ -127,11 +127,13 @@ class OcelIndex:
         if activity is not None:
             frame = frame[frame["ocel:activity"] == activity]
         for _, row in frame.iterrows():
+            sim_time = _event_sim_time(row)
             yield {
                 "eid": str(row["ocel:eid"]),
                 "activity": row["ocel:activity"],
                 "timestamp": row["ocel:timestamp"],
                 "n": int(row["_eid_n"]),
+                "sim_time": sim_time,
             }
 
     def _write_metrics_eids(self) -> List[Tuple[int, str]]:
@@ -158,6 +160,37 @@ class OcelIndex:
         return self.events[
             (self.events["_eid_n"] > start_n) & (self.events["_eid_n"] < end_n)
         ]
+
+
+def _event_sim_time(row: Any) -> int:
+    """Integer CPN clock from standard ``ocel:timestamp`` (UTC seconds since epoch).
+
+    ``simulate_cpn_to_ocel`` encodes ``marking.global_clock`` as the timestamp
+    base (plus a sub-second tie-break). Flooring to whole seconds recovers that
+    clock without a nonstandard event attribute.
+    """
+    try:
+        has_ts = "ocel:timestamp" in row.index
+    except AttributeError:
+        has_ts = "ocel:timestamp" in row
+    if not has_ts:
+        raise OcelProjectError("OCEL event missing ocel:timestamp")
+    val = row["ocel:timestamp"]
+    try:
+        import pandas as pd
+
+        if pd.isna(val):
+            raise OcelProjectError("OCEL event missing ocel:timestamp")
+        ts = pd.Timestamp(val)
+    except (TypeError, ValueError) as exc:
+        raise OcelProjectError(
+            f"OCEL event has unusable ocel:timestamp: {val!r}"
+        ) from exc
+    if ts.tzinfo is None:
+        ts = ts.tz_localize("UTC")
+    else:
+        ts = ts.tz_convert("UTC")
+    return int(ts.timestamp())
 
 
 def _vehicle_from_route(vr: Any) -> Dict[str, Any]:
@@ -201,16 +234,6 @@ def _drive_before_after(vehicle_routes: Sequence[Any]) -> Tuple[Any, Any]:
     return before, after
 
 
-def _metric_time() -> int:
-    """Simulation ``time()`` as recorded into metric rows for current goldens.
-
-    Week-1 dual-era OCEL exports recorded ``time()`` as 0 in metric appends
-    even when OCEL event timestamps advanced; exact match requires that value.
-    Drive ``e_time`` still uses ``time() + route['e_time']`` via callers.
-    """
-    return 0
-
-
 def project_drive_routes(index: OcelIndex, *, period: int = 1) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
     for ev in index.iter_events("execute_route.Drive", period=period):
@@ -222,7 +245,7 @@ def project_drive_routes(index: OcelIndex, *, period: int = 1) -> List[Dict[str,
         if not routes_lists:
             raise OcelProjectError(f"Drive {ev['eid']}: missing ROUTES object")
         route = _find_route(routes_lists[0], s_loc, e_loc)
-        t0 = _metric_time()
+        t0 = ev["sim_time"]
         rows.append(
             {
                 "v_id": _vehicle_from_route(before)["id"],
@@ -264,13 +287,19 @@ def project_vehicle_states(index: OcelIndex, *, period: int = 1) -> List[Dict[st
                 "v_id": vehicle["id"],
                 "loc": vehicle["loc"]["id"],
                 "event": event_name,
-                "e_time": _metric_time(),
+                "e_time": ev["sim_time"],
             }
         )
     return rows
 
 
-def project_client_states(index: OcelIndex, *, period: int = 1) -> List[Dict[str, Any]]:
+def project_client_states(
+    index: OcelIndex,
+    *,
+    period: int = 1,
+    client_cap_full: int = client_cap_full,
+    client_cap_overflow: int = client_cap_overflow,
+) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
     for ev in index.iter_events("main.SetState", period=period):
         objs = index.domain_objects_by_type(ev["eid"])
@@ -300,7 +329,7 @@ def project_client_states(index: OcelIndex, *, period: int = 1) -> List[Dict[str
         rows.append(
             {
                 "c_id": updated["id"],
-                "s_time": _metric_time(),
+                "s_time": ev["sim_time"],
                 "cap": updated["cap"],
                 "full": updated["cap"] >= client_cap_full,
                 "overflow": updated["cap"] >= client_cap_overflow,
@@ -324,13 +353,18 @@ def project_client_served(index: OcelIndex, *, period: int = 1) -> List[Dict[str
                 "cap": sc["cap"],
                 "overflow": sc["overflow"],
                 "done": sc["done"],
-                "s_time": _metric_time(),
+                "s_time": ev["sim_time"],
             }
         )
     return rows
 
 
-def project_vehicle_unloads(index: OcelIndex, *, period: int = 1) -> List[Dict[str, Any]]:
+def project_vehicle_unloads(
+    index: OcelIndex,
+    *,
+    period: int = 1,
+    vehicle_cap_max: int = vehicle_cap_max,
+) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
     for ev in index.iter_events("execute_route.SaveVehicleUnload", period=period):
         objs = index.domain_objects_by_type(ev["eid"])
@@ -342,18 +376,32 @@ def project_vehicle_unloads(index: OcelIndex, *, period: int = 1) -> List[Dict[s
             {
                 "v_id": vehicle["id"],
                 "dist_trvl": vehicle["dist_trvl"],
-                "u_time": _metric_time(),
+                "u_time": ev["sim_time"],
                 "cap": vehicle_cap_max - vehicle["cap"],
             }
         )
     return rows
 
 
-def project_all_metrics(index: OcelIndex, *, period: int = 1) -> Dict[str, List[Dict[str, Any]]]:
+def project_all_metrics(
+    index: OcelIndex,
+    *,
+    period: int = 1,
+    vehicle_cap_max: int = vehicle_cap_max,
+    client_cap_full: int = client_cap_full,
+    client_cap_overflow: int = client_cap_overflow,
+) -> Dict[str, List[Dict[str, Any]]]:
     return {
         "drive_routes": project_drive_routes(index, period=period),
-        "vehicle_unloads": project_vehicle_unloads(index, period=period),
-        "client_states": project_client_states(index, period=period),
+        "vehicle_unloads": project_vehicle_unloads(
+            index, period=period, vehicle_cap_max=vehicle_cap_max
+        ),
+        "client_states": project_client_states(
+            index,
+            period=period,
+            client_cap_full=client_cap_full,
+            client_cap_overflow=client_cap_overflow,
+        ),
         "vehicle_states": project_vehicle_states(index, period=period),
         "client_served": project_client_served(index, period=period),
     }
@@ -365,33 +413,7 @@ def write_projected_metrics(
     *,
     period: int = 1,
 ) -> Dict[str, Path]:
-    """Write the five CSV families via ``sim_user`` writers; return paths."""
-    from sim_user import (
-        write_metric_client_served_to_file,
-        write_metric_client_states_to_file,
-        write_metric_drive_routes_to_file,
-        write_metric_vehicle_states_to_file,
-        write_metric_vehicle_unloads_to_file,
-    )
+    """Write the five CSV families via shared MetricBundle writers; return paths."""
+    from metric.bundle import write_metric_bundle
 
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    paths = {
-        "drive_routes": out_dir / f"metric_drive_routes_{period}.csv",
-        "vehicle_unloads": out_dir / f"metric_vehicle_unloads_{period}.csv",
-        "client_states": out_dir / f"metric_client_states_{period}.csv",
-        "vehicle_states": out_dir / f"metric_vehicle_states_{period}.csv",
-        "client_served": out_dir / f"metric_client_served_{period}.csv",
-    }
-    write_metric_drive_routes_to_file(str(paths["drive_routes"]), metrics["drive_routes"])
-    write_metric_vehicle_unloads_to_file(
-        str(paths["vehicle_unloads"]), metrics["vehicle_unloads"]
-    )
-    write_metric_client_states_to_file(str(paths["client_states"]), metrics["client_states"])
-    write_metric_vehicle_states_to_file(
-        str(paths["vehicle_states"]), metrics["vehicle_states"]
-    )
-    write_metric_client_served_to_file(
-        str(paths["client_served"]), metrics["client_served"]
-    )
-    return paths
+    return write_metric_bundle(metrics, out_dir, day=period)

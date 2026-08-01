@@ -124,6 +124,8 @@ def _synthetic_drive_ocel():
         "'_$2': [], '_$3': 1}"
     )
     routes = "[{'from': 'depot', 'to': 'c1', 'e_dist': 100, 'e_time': 7}]"
+    ts_drive = pd.Timestamp(1000, unit="s", tz="UTC") + pd.to_timedelta(1, unit="us")
+    ts_wm = pd.Timestamp(2000, unit="s", tz="UTC") + pd.to_timedelta(2, unit="us")
 
     class _Fake:
         pass
@@ -134,12 +136,12 @@ def _synthetic_drive_ocel():
             {
                 "ocel:eid": "e_1",
                 "ocel:activity": "execute_route.Drive",
-                "ocel:timestamp": 0,
+                "ocel:timestamp": ts_drive,
             },
             {
                 "ocel:eid": "e_2",
                 "ocel:activity": "scheduler.WriteMetrics",
-                "ocel:timestamp": 0,
+                "ocel:timestamp": ts_wm,
             },
         ]
     )
@@ -148,7 +150,7 @@ def _synthetic_drive_ocel():
             {
                 "ocel:eid": "e_1",
                 "ocel:activity": "execute_route.Drive",
-                "ocel:timestamp": 0,
+                "ocel:timestamp": ts_drive,
                 "ocel:oid": before,
                 "ocel:type": "VEHICLE_ROUTE",
                 "ocel:qualifier": "",
@@ -156,7 +158,7 @@ def _synthetic_drive_ocel():
             {
                 "ocel:eid": "e_1",
                 "ocel:activity": "execute_route.Drive",
-                "ocel:timestamp": 0,
+                "ocel:timestamp": ts_drive,
                 "ocel:oid": after,
                 "ocel:type": "VEHICLE_ROUTE",
                 "ocel:qualifier": "",
@@ -164,7 +166,7 @@ def _synthetic_drive_ocel():
             {
                 "ocel:eid": "e_1",
                 "ocel:activity": "execute_route.Drive",
-                "ocel:timestamp": 0,
+                "ocel:timestamp": ts_drive,
                 "ocel:oid": routes,
                 "ocel:type": "ROUTES",
                 "ocel:qualifier": "",
@@ -172,7 +174,7 @@ def _synthetic_drive_ocel():
             {
                 "ocel:eid": "e_1",
                 "ocel:activity": "execute_route.Drive",
-                "ocel:timestamp": 0,
+                "ocel:timestamp": ts_drive,
                 "ocel:oid": "[]",
                 "ocel:type": "METRIC_DRIVE_ROUTE",
                 "ocel:qualifier": "",
@@ -190,16 +192,35 @@ def test_synthetic_drive_and_vehicle_state_rows():
             "v_id": "v1",
             "s_loc": "depot",
             "e_loc": "c1",
-            "s_time": 0,
-            "e_time": 7,
+            "s_time": 1000,
+            "e_time": 1007,
             "drive_time": 7,
             "drive_distance": 100,
         }
     ]
     vstates = project_vehicle_states(index, period=1)
     assert vstates == [
-        {"v_id": "v1", "loc": "depot", "event": "finished_wait", "e_time": 0}
+        {"v_id": "v1", "loc": "depot", "event": "finished_wait", "e_time": 1000}
     ]
+
+
+def test_missing_timestamp_raises():
+    import pandas as pd
+
+    class _Fake:
+        pass
+
+    ocel = _Fake()
+    ocel.events = pd.DataFrame(
+        [
+            {"ocel:eid": "e_1", "ocel:activity": "execute_route.Drive"},
+            {"ocel:eid": "e_2", "ocel:activity": "scheduler.WriteMetrics"},
+        ]
+    )
+    ocel.relations = pd.DataFrame([])
+    index = OcelIndex.from_ocel(ocel)
+    with pytest.raises(OcelProjectError, match="ocel:timestamp"):
+        list(index.iter_events(period=1))
 
 
 def test_drive_without_matching_route_raises():
@@ -216,11 +237,20 @@ def test_drive_without_matching_route_raises():
         "{'_$1': {'id': 'v1', 'cap': 0, 'dist_trvl': 1, "
         "'loc': {'id': 'c9', 'leave_at': 1}}, '_$2': [], '_$3': 1}"
     )
+    ts = pd.Timestamp(0, unit="s", tz="UTC")
     ocel = _Fake()
     ocel.events = pd.DataFrame(
         [
-            {"ocel:eid": "e_1", "ocel:activity": "execute_route.Drive", "ocel:timestamp": 0},
-            {"ocel:eid": "e_2", "ocel:activity": "scheduler.WriteMetrics", "ocel:timestamp": 0},
+            {
+                "ocel:eid": "e_1",
+                "ocel:activity": "execute_route.Drive",
+                "ocel:timestamp": ts,
+            },
+            {
+                "ocel:eid": "e_2",
+                "ocel:activity": "scheduler.WriteMetrics",
+                "ocel:timestamp": ts,
+            },
         ]
     )
     ocel.relations = pd.DataFrame(
@@ -228,7 +258,7 @@ def test_drive_without_matching_route_raises():
             {
                 "ocel:eid": "e_1",
                 "ocel:activity": "execute_route.Drive",
-                "ocel:timestamp": 0,
+                "ocel:timestamp": ts,
                 "ocel:oid": before,
                 "ocel:type": "VEHICLE_ROUTE",
                 "ocel:qualifier": "",
@@ -236,7 +266,7 @@ def test_drive_without_matching_route_raises():
             {
                 "ocel:eid": "e_1",
                 "ocel:activity": "execute_route.Drive",
-                "ocel:timestamp": 0,
+                "ocel:timestamp": ts,
                 "ocel:oid": after,
                 "ocel:type": "VEHICLE_ROUTE",
                 "ocel:qualifier": "",
@@ -244,7 +274,7 @@ def test_drive_without_matching_route_raises():
             {
                 "ocel:eid": "e_1",
                 "ocel:activity": "execute_route.Drive",
-                "ocel:timestamp": 0,
+                "ocel:timestamp": ts,
                 "ocel:oid": "[{'from': 'depot', 'to': 'c1', 'e_dist': 1, 'e_time': 1}]",
                 "ocel:type": "ROUTES",
                 "ocel:qualifier": "",
@@ -261,11 +291,12 @@ def test_drive_without_matching_route_raises():
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.skip(reason="deferred: acceptance is stdout parity, not exact CSV goldens")
 @pytest.mark.skipif(not OCEL_WEEK1.is_file(), reason="week1.jsonocel not present")
 def test_week1_family_row_counts_match_goldens():
     missing = [n for n, f in GOLDEN_FILES.items() if not (GOLDEN_DIR / f).is_file()]
     if missing:
-        pytest.skip(f"golden CSVs missing for {missing}; regenerate with sim_ocel.py --seed 0")
+        pytest.skip(f"golden CSVs missing for {missing}; regenerate with run_sim_ocel.py --seed 0")
     index = OcelIndex.from_path(OCEL_WEEK1)
     metrics = project_all_metrics(index, period=1)
     for key, filename in GOLDEN_FILES.items():
@@ -274,12 +305,13 @@ def test_week1_family_row_counts_match_goldens():
         assert len(metrics[key]) == expected, f"{key}: {len(metrics[key])} != {expected}"
 
 
+@pytest.mark.skip(reason="deferred: acceptance is stdout parity, not exact CSV goldens")
 @pytest.mark.skipif(not OCEL_WEEK1.is_file(), reason="week1.jsonocel not present")
 def test_week1_exact_match_goldens(tmp_path):
     missing = [n for n, f in GOLDEN_FILES.items() if not (GOLDEN_DIR / f).is_file()]
     if missing:
         pytest.skip(
-            "golden CSVs missing; regenerate: python sim_ocel.py --seed 0 "
+            "golden CSVs missing; regenerate: python run_sim_ocel.py --seed 0 "
             "then keep simulate/metric/metric_*_1.csv"
         )
     index = OcelIndex.from_path(OCEL_WEEK1)

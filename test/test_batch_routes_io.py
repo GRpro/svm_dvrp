@@ -10,7 +10,7 @@ ROUTES_FILE = PROJECT_ROOT / "simulate" / "model" / "result_batch_routes_1.txt"
 def _load_global_module():
     sys.path.insert(0, str(PROJECT_ROOT))
     try:
-        return importlib.import_module("sim_user")
+        return importlib.import_module("swmdcvrptw.sim_user")
     finally:
         sys.path.pop(0)
 

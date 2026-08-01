@@ -15,27 +15,37 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 def _load_global_module():
     sys.path.insert(0, str(PROJECT_ROOT))
     try:
-        return importlib.import_module("sim_user")
+        return importlib.import_module("swmdcvrptw.sim_user")
     finally:
         sys.path.pop(0)
 
 
-def test_build_net_passes_validation():
-    global_mod = _load_global_module()
+def _build_net(user_mod):
     from swmdcvrptw.mtdvrptw import build_net
+    from swmdcvrptw.mtdvrptw import NetConfig
 
-    cpn, marking, _context = build_net(global_mod)
+    return build_net(user_mod, NetConfig.from_defaults())
+
+
+def test_build_net_passes_validation():
+    cpn, marking, _context = _build_net(_load_global_module())
 
     errors = validate_net_for_simulation(cpn, marking)
     assert errors == [], f"Net validation errors: {errors}"
     raise_if_invalid_net(cpn, marking)
 
 
-def test_initial_marking_places_exist_in_net():
-    global_mod = _load_global_module()
-    from swmdcvrptw.mtdvrptw import build_net
+def test_build_net_injects_dynamic_solvers_into_context_env():
+    """Regression: actions rebound to env; solvers must not live only on mtdvrptw."""
+    from dynamic.routes_dynamic import apply_route_update, handle_dynamic_request
 
-    cpn, marking, _context = build_net(global_mod)
+    _cpn, _marking, context = _build_net(_load_global_module())
+    assert context.env["handle_dynamic_request"] is handle_dynamic_request
+    assert context.env["apply_route_update"] is apply_route_update
+
+
+def test_initial_marking_places_exist_in_net():
+    cpn, marking, _context = _build_net(_load_global_module())
 
     cpn_place_names = {p.name for p in cpn.places}
     for place_name in marking._marking:
@@ -68,21 +78,16 @@ def test_initial_marking_places_exist_in_net():
     ],
 )
 def test_multiline_guards_evaluate_without_syntax_error(transition_name, binding, expected):
-    global_mod = _load_global_module()
-    from swmdcvrptw.mtdvrptw import build_net
-
-    cpn, _marking, context = build_net(global_mod)
+    cpn, _marking, context = _build_net(_load_global_module())
     transition = cpn.get_transition_by_name(transition_name)
     assert transition is not None
     assert context.evaluate_guard(transition.guard_expr, binding) is expected
 
 
 def test_dynamic_client_request_token_matches_colorset():
-    global_mod = _load_global_module()
     from swmdcvrptw.cpn_tokens import dynamic_client_request_product_token
-    from swmdcvrptw.mtdvrptw import build_net
 
-    cpn, _marking, context = build_net(global_mod)
+    cpn, _marking, context = _build_net(_load_global_module())
     place = next(p for p in cpn.places if p.name == "dynamic_algorithm.InProgress")
     cr = {"c_id": "c7", "r_time": 1780726596.459145, "overflow": True}
     token = dynamic_client_request_product_token(cr, 1)
@@ -100,9 +105,7 @@ def test_dynamic_algorithm_disabled_via_setup_flag():
     global_mod = _load_global_module()
     assert global_mod.dynamic_enabled is False
 
-    from swmdcvrptw.mtdvrptw import build_net
-
-    cpn, _marking, context = build_net(global_mod)
+    cpn, _marking, context = _build_net(global_mod)
     assert context.env["dynamic_enabled"] is False
 
     measure = cpn.get_transition_by_name("main.Measure")
@@ -120,10 +123,7 @@ def test_dynamic_algorithm_disabled_via_setup_flag():
 
 def test_main_metric_guard_with_populated_sensor():
     """Regression: genexpr guards must see cr after m_sensor grows."""
-    global_mod = _load_global_module()
-    from swmdcvrptw.mtdvrptw import build_net
-
-    cpn, _marking, context = build_net(global_mod)
+    cpn, _marking, context = _build_net(_load_global_module())
     transition = cpn.get_transition_by_name("main.Metric")
     binding = {
         "cr": {"c_id": 1, "r_time": 10, "overflow": False},
@@ -133,10 +133,7 @@ def test_main_metric_guard_with_populated_sensor():
 
 
 def test_build_net_has_no_env_metric_collectors():
-    global_mod = _load_global_module()
-    from swmdcvrptw.mtdvrptw import build_net
-
-    _cpn, marking, context = build_net(global_mod)
+    _cpn, marking, context = _build_net(_load_global_module())
     for key in (
         "metric_drive_route",
         "metric_client_state",
@@ -152,10 +149,7 @@ def test_build_net_has_no_env_metric_collectors():
 
 def test_start_route_guard_accepts_dict_vehicle_route_token():
     """Regression: WriteInput emits product-record routes; StartRoute must not use tuple indexing."""
-    global_mod = _load_global_module()
-    from swmdcvrptw.mtdvrptw import build_net
-
-    cpn, _marking, context = build_net(global_mod)
+    cpn, _marking, context = _build_net(_load_global_module())
     transition = cpn.get_transition_by_name("execute_route.StartRoute")
     route = {
         "_$1": {"id": "v1", "cap": 100, "dist_trvl": 0, "loc": {"id": "depot", "leave_at": 0}},
@@ -167,11 +161,61 @@ def test_start_route_guard_accepts_dict_vehicle_route_token():
 
 
 def test_write_input_guard_rejects_empty_client_or_vehicle_lists():
-    global_mod = _load_global_module()
-    from swmdcvrptw.mtdvrptw import build_net
-
-    cpn, _marking, context = build_net(global_mod)
+    cpn, _marking, context = _build_net(_load_global_module())
     transition = cpn.get_transition_by_name("batch_algorithm.WriteInput")
     assert context.evaluate_guard(transition.guard_expr, {"cs": [], "v_ids": ["v1"], "i": 1}) is False
     assert context.evaluate_guard(transition.guard_expr, {"cs": ["c1"], "v_ids": [], "i": 1}) is False
     assert context.evaluate_guard(transition.guard_expr, {"cs": ["c1"], "v_ids": ["v1"], "i": 1}) is True
+
+
+def test_client_state_partition_tokens_keep_absolute_timestamps(tmp_path):
+    """Timed partition lines must deposit future-ready tokens, not all at clock 0."""
+    from swmdcvrptw.simulation_paths import SimulationPaths
+
+    (tmp_path / "model").mkdir()
+    (tmp_path / "metric").mkdir()
+    (tmp_path / "clients.txt").write_text('1`"c1"@0\n', encoding="utf-8")
+    (tmp_path / "vehicles.txt").write_text('1`"v1"@0\n', encoding="utf-8")
+    (tmp_path / "route_states_partitions.txt").write_text("1`0@0\n", encoding="utf-8")
+    (tmp_path / "route_states_0.txt").write_text("", encoding="utf-8")
+    (tmp_path / "client_states_partitions.txt").write_text(
+        "1`0@0\n1`1400@1400\n", encoding="utf-8"
+    )
+    (tmp_path / "client_states_0.txt").write_text(
+        '1`{id="c1",cap=100}@0\n', encoding="utf-8"
+    )
+    (tmp_path / "client_states_1400.txt").write_text(
+        '1`{id="c1",cap=100}@1400\n', encoding="utf-8"
+    )
+    (tmp_path / "model" / "result_batch_routes_1.txt").write_text("", encoding="utf-8")
+
+    sim_user = _load_global_module()
+    default = SimulationPaths.default_repo_simulate(PROJECT_ROOT)
+    try:
+        SimulationPaths.from_root(tmp_path).apply_to_user_module(sim_user)
+        cpn, marking, context = _build_net(sim_user)
+        transition = cpn.get_transition_by_name("init_client_states.LoadPartitions")
+        marking.set_tokens("init_client_states.Init", [1])
+        cpn.fire_transition(transition, marking, context)
+        tokens = marking.get_multiset("init_client_states.Partitions").tokens
+        by_value = {t.value: t.timestamp for t in tokens}
+        assert by_value == {0: 0, 1400: 1400}
+    finally:
+        default.apply_to_user_module(sim_user)
+
+
+def test_routes_finished_deposits_at_current_clock_not_doubled():
+    """Regression: ``@+global_marking.time`` stamped FinishedRoutes at 2× clock."""
+    cpn, marking, context = _build_net(_load_global_module())
+    clock = 530_391
+    marking.global_clock = clock
+    marking.set_tokens("main.ModelMeta", [{"day": 1, "v_ids": []}])
+
+    transition = cpn.get_transition_by_name("execute_route.RoutesFinished")
+    cpn.fire_transition(transition, marking, context)
+
+    tokens = marking.get_multiset("execute_route.FinishedRoutes").tokens
+    assert len(tokens) == 1
+    assert tokens[0].value == 1
+    assert tokens[0].timestamp == clock
+    assert tokens[0].timestamp != 2 * clock

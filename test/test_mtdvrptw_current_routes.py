@@ -19,15 +19,16 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 def _load_sim_user():
     sys.path.insert(0, str(PROJECT_ROOT))
     try:
-        return importlib.import_module("sim_user")
+        return importlib.import_module("swmdcvrptw.sim_user")
     finally:
         sys.path.pop(0)
 
 
 def _build():
     from swmdcvrptw.mtdvrptw import build_net
+    from swmdcvrptw.mtdvrptw import NetConfig
 
-    return build_net(_load_sim_user())
+    return build_net(_load_sim_user(), NetConfig.from_defaults())
 
 
 def _route(v_id, loc_id, leave_at, locs, version=1, cap=20000, dist=0):
@@ -171,7 +172,7 @@ def test_serve_then_wait_at_client_no_double_service_when_leave_at_zero_extra():
 
 
 def test_handle_with_updates_holds_pending_until_apply(monkeypatch):
-    from datatype import Location, RouteUpdateGroup, VehicleRouteUpdate
+    from common.datatype import Location, RouteUpdateGroup, VehicleRouteUpdate
     import swmdcvrptw.mtdvrptw as mtd
 
     cpn, marking, context = _build()

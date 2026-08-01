@@ -7,8 +7,6 @@ from pathlib import Path
 
 import pytest
 
-import setup
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 METRIC_DIR = PROJECT_ROOT / "simulate" / "metric"
 
@@ -27,7 +25,7 @@ METRIC_PLACES = (
 def _load_sim_user():
     sys.path.insert(0, str(PROJECT_ROOT))
     try:
-        return importlib.import_module("sim_user")
+        return importlib.import_module("swmdcvrptw.sim_user")
     finally:
         sys.path.pop(0)
 
@@ -40,12 +38,9 @@ def _metric_list(marking, place_name: str):
 
 def test_get_or_build_runtime_reuses_runtime_and_metric_places():
     """Regression: rebuilding the net on every Streamlit rerun wiped metric collectors."""
-    assert setup.TRAIN_BATCH_MODEL_ON_STARTUP is False
-    assert setup.USE_PRETRAINED_BATCH_MODEL is True
-
     sim_user = _load_sim_user()
 
-    from swmdcvrptw.mtdvrptw import STREAMLIT_SESSION_RUNTIME, get_or_build_runtime_for_streamlit
+    from run_streamlit import STREAMLIT_SESSION_RUNTIME, get_or_build_runtime_for_streamlit
 
     session = {}
     runtime1 = get_or_build_runtime_for_streamlit(sim_user, session)
@@ -69,16 +64,13 @@ def test_get_or_build_runtime_reuses_runtime_and_metric_places():
 
 def test_write_metrics_keeps_rows_across_streamlit_style_rerun():
     """Rebuild-before-WriteMetrics with session reuse must not write header-only CSVs."""
-    assert setup.TRAIN_BATCH_MODEL_ON_STARTUP is False
-    assert setup.USE_PRETRAINED_BATCH_MODEL is True
-
     sim_user = _load_sim_user()
 
     for stale in METRIC_DIR.glob("metric_*_1.csv"):
         stale.unlink(missing_ok=True)
 
     from cpnpy.simulation.simu import get_enabled_transitions
-    from swmdcvrptw.mtdvrptw import get_or_build_runtime_for_streamlit
+    from run_streamlit import get_or_build_runtime_for_streamlit
 
     session = {}
     runtime = get_or_build_runtime_for_streamlit(sim_user, session)
@@ -133,7 +125,7 @@ def test_write_metrics_keeps_rows_across_streamlit_style_rerun():
 
 
 def test_initial_metrics_places_are_empty_lists():
-    from swmdcvrptw.mtdvrptw import get_or_build_runtime_for_streamlit
+    from run_streamlit import get_or_build_runtime_for_streamlit
 
     sim_user = _load_sim_user()
     runtime = get_or_build_runtime_for_streamlit(sim_user, {})
@@ -143,7 +135,7 @@ def test_initial_metrics_places_are_empty_lists():
 
 def test_reset_marking_clears_metric_places_and_time():
     """Reset restores empty metric lists; global_marking.time tracks marking.global_clock."""
-    from swmdcvrptw.mtdvrptw import get_or_build_runtime_for_streamlit
+    from run_streamlit import get_or_build_runtime_for_streamlit
 
     sim_user = _load_sim_user()
     session = {}
@@ -162,45 +154,45 @@ def test_reset_marking_clears_metric_places_and_time():
     assert _metric_list(runtime.marking, "metrics.VehicleStates") == []
 
 
-def test_reset_marking_restores_this_period():
-    """Reset restores ThisPeriod from the initial marking (no batch_routes mutable)."""
-    from swmdcvrptw.mtdvrptw import get_or_build_runtime_for_streamlit
+def test_reset_marking_restores_week_start():
+    """Reset restores WeekStart from the initial marking."""
+    from run_streamlit import get_or_build_runtime_for_streamlit
 
     sim_user = _load_sim_user()
     session = {}
     runtime = get_or_build_runtime_for_streamlit(sim_user, session)
 
-    assert runtime.marking.get_multiset("scheduler.ThisPeriod").tokens[0].value == 0
-    runtime.marking.set_tokens("scheduler.ThisPeriod", [2])
+    assert runtime.marking.get_multiset("scheduler.WeekStart").tokens[0].value == 1
+    runtime.marking.set_tokens("scheduler.WeekStart", [])
 
     runtime.reset_marking()
-    assert runtime.marking.get_multiset("scheduler.ThisPeriod").tokens[0].value == 0
+    assert runtime.marking.get_multiset("scheduler.WeekStart").tokens[0].value == 1
 
 
-def test_schedule_next_increments_this_period():
-    """ScheduleNext advances untimed ThisPeriod while delaying the week gate."""
-    from swmdcvrptw.mtdvrptw import get_or_build_runtime_for_streamlit
+def test_start_week_emits_period_begin_and_end_gate():
+    """StartWeek is a one-shot kickoff: PeriodBegin now, PeriodEndToken at week end."""
+    from run_streamlit import get_or_build_runtime_for_streamlit
 
     sim_user = _load_sim_user()
     runtime = get_or_build_runtime_for_streamlit(sim_user, {})
     cpn, marking, context = runtime.cpn, runtime.marking, runtime.context
 
-    assert marking.get_multiset("scheduler.ThisPeriod").tokens[0].value == 0
-    assert marking.get_multiset("scheduler.Period").tokens[0].value == 1
+    assert marking.get_multiset("scheduler.WeekStart").tokens[0].value == 1
 
-    schedule = next(t for t in cpn.transitions if t.name == "scheduler.ScheduleNext")
-    cpn.fire_transition(schedule, marking, context)
-    assert marking.get_multiset("scheduler.ThisPeriod").tokens[0].value == 1
-    period_toks = marking.get_multiset("scheduler.Period").tokens
-    assert len(period_toks) == 1
-    assert period_toks[0].value == 2
-    assert period_toks[0].timestamp >= 604800
+    start = next(t for t in cpn.transitions if t.name == "scheduler.StartWeek")
+    cpn.fire_transition(start, marking, context)
+    assert len(marking.get_multiset("scheduler.WeekStart").tokens) == 0
+    assert marking.get_multiset("scheduler.PeriodBegin").tokens[0].value == 1
+    end_toks = marking.get_multiset("scheduler.PeriodEndToken").tokens
+    assert len(end_toks) == 1
+    assert end_toks[0].value == 1
+    assert end_toks[0].timestamp >= 604800
 
 
 def test_legacy_session_keys_do_not_rehydrate_as_runtime():
     """Old marking/cpn keys must be ignored; build a fresh SimulationRuntime."""
     from cpnpy.visualization.streamlit import SimulationRuntime
-    from swmdcvrptw.mtdvrptw import STREAMLIT_SESSION_RUNTIME, get_or_build_runtime_for_streamlit
+    from run_streamlit import STREAMLIT_SESSION_RUNTIME, get_or_build_runtime_for_streamlit
 
     sim_user = _load_sim_user()
     session = {

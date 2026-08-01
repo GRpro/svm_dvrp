@@ -149,17 +149,13 @@
       "x": 1280,
       "y": 377
     },
-    "scheduler.ThisPeriod": {
+    "scheduler.WeekStart": {
       "x": 330,
       "y": 1040
     },
     "scheduler.DynamicRequestPermit": {
       "x": 940,
       "y": 556
-    },
-    "scheduler.Period": {
-      "x": 1564,
-      "y": 197
     },
     "scheduler.BatchTrainPermit": {
       "x": 1292,
@@ -301,7 +297,7 @@
       "x": 385,
       "y": -389
     },
-    "scheduler.ScheduleNext": {
+    "scheduler.StartWeek": {
       "x": 1277,
       "y": 186
     },

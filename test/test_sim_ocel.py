@@ -16,9 +16,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 def sim_ocel_mod():
     sys.path.insert(0, str(PROJECT_ROOT))
     try:
-        if "sim_ocel" in sys.modules:
-            del sys.modules["sim_ocel"]
-        return importlib.import_module("sim_ocel")
+        for name in ("sim_ocel", "run_sim_ocel"):
+            if name in sys.modules:
+                del sys.modules[name]
+        return importlib.import_module("run_sim_ocel")
     finally:
         sys.path.pop(0)
 
@@ -40,6 +41,7 @@ def test_run_ocel_export_wires_build_simulate_write(sim_ocel_mod, tmp_path):
     fake_context = object()
     fake_ocel = MagicMock()
     fake_ocel.events = [1, 2, 3]
+    fake_config = object()
     out = tmp_path / "nested" / "out.jsonocel"
     user_mod = object()
     call_order: list[str] = []
@@ -52,6 +54,11 @@ def test_run_ocel_export_wires_build_simulate_write(sim_ocel_mod, tmp_path):
         return fake_ocel
 
     with (
+        patch.object(
+            sim_ocel_mod.NetConfig,
+            "from_defaults",
+            return_value=fake_config,
+        ) as from_defaults,
         patch.object(
             sim_ocel_mod,
             "build_net",
@@ -72,7 +79,10 @@ def test_run_ocel_export_wires_build_simulate_write(sim_ocel_mod, tmp_path):
             project_root=PROJECT_ROOT,
         )
 
-    build_net.assert_called_once_with(user_mod)
+    from_defaults.assert_called_once_with(
+        batch_routes_path=PROJECT_ROOT / "simulate" / "model" / "result_batch_routes_1.txt",
+    )
+    build_net.assert_called_once_with(user_mod, fake_config)
     seed_fn.assert_called_once_with(42)
     simulate.assert_called_once_with(fake_cpn, fake_marking, fake_context)
     write_ocel2.assert_called_once_with(fake_ocel, str(out))
@@ -86,13 +96,19 @@ def test_run_ocel_export_uses_default_path_when_output_omitted(sim_ocel_mod, tmp
     root.mkdir()
     fake_ocel = MagicMock()
     fake_ocel.events = []
+    fake_config = object()
 
     with (
+        patch.object(
+            sim_ocel_mod.NetConfig,
+            "from_defaults",
+            return_value=fake_config,
+        ) as from_defaults,
         patch.object(
             sim_ocel_mod,
             "build_net",
             return_value=(object(), object(), object()),
-        ),
+        ) as build_net,
         patch.object(sim_ocel_mod, "simulate_cpn_to_ocel", return_value=fake_ocel),
         patch.object(sim_ocel_mod, "write_ocel2") as write_ocel2,
         patch.object(sim_ocel_mod.random, "seed"),
@@ -107,3 +123,49 @@ def test_run_ocel_export_uses_default_path_when_output_omitted(sim_ocel_mod, tmp
     expected = root / "simulate" / "ocel" / "week1.jsonocel"
     assert result == expected
     write_ocel2.assert_called_once_with(fake_ocel, str(expected))
+    from_defaults.assert_called_once_with(
+        batch_routes_path=root / "simulate" / "model" / "result_batch_routes_1.txt",
+    )
+    assert build_net.call_args.args[1] is fake_config
+
+
+def test_run_ocel_export_fixture_root_applies_paths(sim_ocel_mod, tmp_path):
+    fixture = tmp_path / "fixture"
+    fixture.mkdir()
+    fake_ocel = MagicMock()
+    fake_ocel.events = []
+    fake_config = object()
+    user_mod = MagicMock()
+
+    with (
+        patch.object(
+            sim_ocel_mod.NetConfig,
+            "from_defaults",
+            return_value=fake_config,
+        ) as from_defaults,
+        patch.object(
+            sim_ocel_mod,
+            "build_net",
+            return_value=(object(), object(), object()),
+        ) as build_net,
+        patch.object(sim_ocel_mod, "simulate_cpn_to_ocel", return_value=fake_ocel),
+        patch.object(sim_ocel_mod, "write_ocel2") as write_ocel2,
+        patch.object(sim_ocel_mod.random, "seed"),
+    ):
+        result = sim_ocel_mod.run_ocel_export(
+            user_mod,
+            output_path=None,
+            seed=0,
+            project_root=PROJECT_ROOT,
+            fixture_root=fixture,
+        )
+
+    expected = fixture.resolve() / "ocel" / "week1.jsonocel"
+    assert result == expected
+    write_ocel2.assert_called_once_with(fake_ocel, str(expected))
+    assert user_mod.base_path.endswith("/")
+    assert str(fixture.resolve()) in user_mod.base_path
+    from_defaults.assert_called_once_with(
+        batch_routes_path=fixture.resolve() / "model" / "result_batch_routes_1.txt",
+    )
+    build_net.assert_called_once_with(user_mod, fake_config)

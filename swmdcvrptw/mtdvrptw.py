@@ -1,60 +1,39 @@
-"""VRP timed CPN — Streamlit entrypoint and net builder."""
+"""VRP timed CPN net builder and configuration."""
 
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
-# Streamlit puts this file's directory on sys.path, not the repo root.
-# Domain modules (datatype, sim_user, …) live one level up.
+# Domain modules live at the repo root; keep imports resolvable when this file
+# is loaded with only swmdcvrptw/ on sys.path.
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from typing import Dict
-import os
-import csv
-
-from cpnpy.simulation.simu import simulate_until_deadlock
-from cpnpy.visualization.streamlit import CPNStreamlitVisualizer, SimulationRuntime
+from dataclasses import dataclass
+from typing import Any, Callable, Dict, List, Sequence
 
 from cpnpy.cpn.colorsets import ColorSetParser
 from cpnpy.cpn.cpn_imp import EvaluationContext, CPN, Marking, Place, Transition, Arc, Token
 
-from datatype import (
-    ClientContracts,
+from common.datatype import (
     ClientRequest,
-    CollectionWindows,
     DynamicClientRequest,
     DynamicClientRequests,
     Location,
     Locations,
-    Map,
     RouteKey,
     RouteMetadata,
-    RouteStates,
     RouteUpdateGroup,
-    VehicleContracts,
     VehicleRoute,
     VehicleRoutes,
     VehicleRouteUpdate,
     VehicleState,
-    get_client_ids,
-    init_client_contracts,
-    init_collection_windows,
 )
-from routes_batch import create_batch_weekly_routes
-from routes_dynamic import apply_route_update, handle_dynamic_request
-from setup import (
-    MAX_BATCH_MODEL_COMPUTE_TIME_SEC,
-    MAX_UNLOADS_PET_TRIP,
-    MAX_VEHICLE_TRIPS,
-    SERVICE_SECONDS,
-    UNLOAD_SECONDS,
-    USE_PRETRAINED_BATCH_MODEL,
-    VEHICLE_TRUNK_CAPACITY,
-)
-from sim_user import (
+from dynamic.routes_dynamic import apply_route_update, handle_dynamic_request
+from setup import DYNAMIC_ALGORITHM_ENABLED, SERVICE_SECONDS, UNLOAD_SECONDS
+from swmdcvrptw.sim_user import (
     P_HIGH_0,
     P_HIGH_1,
     P_HIGH_2,
@@ -63,16 +42,8 @@ from sim_user import (
     P_NORMAL,
     client_cap_full,
     client_cap_overflow,
-    dynamic_enabled,
     find_client_state,
     find_route,
-    input_path_batch_routes,
-    input_path_client_states,
-    input_path_clients,
-    input_path_map,
-    input_path_vehicles,
-    output_path_batch_model_param_clients,
-    output_path_batch_model_param_vehicles,
     output_path_metric_client_served,
     output_path_metric_client_states,
     output_path_metric_drive_routes,
@@ -88,18 +59,152 @@ from sim_user import (
     update_client_states,
     update_route_map,
     vehicle_cap_max,
-    write_clients_to_file,
-    write_metric_client_served_to_file,
-    write_metric_client_states_to_file,
-    write_metric_drive_routes_to_file,
-    write_metric_vehicle_states_to_file,
-    write_metric_vehicle_unloads_to_file,
-    write_vehicles_to_file,
 )
 from swmdcvrptw import cpn_tokens
 
 
-def build_net(user_code):
+def _read_lines(path: str | Path) -> List[str]:
+    with open(path, "r", encoding="utf-8") as f:
+        lines = (line.strip() for line in f)
+        return [line for line in lines if line]
+
+
+def _load_values(path: str | Path, parser: Callable[[str], Any]) -> List[Any]:
+    data: List[Any] = []
+    for line in _read_lines(path):
+        res = parser(line)
+        if res:
+            val, _ts = res
+            data.append(val)
+    return data
+
+
+def _load_tokens(path: str | Path, parser: Callable[[str], Any]) -> List[Token]:
+    data: List[Token] = []
+    for line in _read_lines(path):
+        res = parser(line)
+        if res:
+            val, ts = res
+            data.append(Token(val, ts))
+    return data
+
+
+@dataclass(frozen=True)
+class NetConfig:
+    """Scalar knobs + loaders that ``build_net`` binds into the CPN."""
+
+    load_clients: Callable[[], Sequence[Any]]
+    load_vehicles: Callable[[], Sequence[Any]]
+    load_client_state_partitions: Callable[[], Sequence[Token]]
+    load_client_states: Callable[[int], Sequence[Any]]
+    load_route_partitions: Callable[[], Sequence[Token]]
+    load_route_states: Callable[[int], Sequence[Any]]
+    load_batch_routes: Callable[[], Sequence[VehicleRoute]]
+    vehicle_cap_max: int = vehicle_cap_max
+    client_cap_full: int = client_cap_full
+    client_cap_overflow: int = client_cap_overflow
+    sensor_measure_period: int = sensor_measure_period
+    dynamic_enabled: bool = DYNAMIC_ALGORITHM_ENABLED
+    # When True, IgnoredUnableToHandle tokens are re-queued to InProgress so
+    # attempt counters can climb to Skip. E2e "single ignore" leaves this False.
+    dynamic_retry_enabled: bool = False
+    # Week length (sim seconds) for PeriodEnd / Disable; default is one week.
+    period_seconds: int = 604800
+    service_seconds: int = SERVICE_SECONDS
+    unload_seconds: int = UNLOAD_SECONDS
+    p_high_0: int = P_HIGH_0
+    p_high_1: int = P_HIGH_1
+    p_high_2: int = P_HIGH_2
+    p_high_3: int = P_HIGH_3
+    p_normal: int = P_NORMAL
+    p_low: int = P_LOW
+
+    def bind_to_env(self, env: dict) -> None:
+        """Inject knobs under the names CPN string expressions already use."""
+        env["vehicle_cap_max"] = self.vehicle_cap_max
+        env["client_cap_full"] = self.client_cap_full
+        env["client_cap_overflow"] = self.client_cap_overflow
+        env["sensor_measure_period"] = self.sensor_measure_period
+        env["dynamic_enabled"] = self.dynamic_enabled
+        env["dynamic_retry_enabled"] = self.dynamic_retry_enabled
+        env["period_seconds"] = self.period_seconds
+        env["SERVICE_SECONDS"] = self.service_seconds
+        env["UNLOAD_SECONDS"] = self.unload_seconds
+        env["P_HIGH_0"] = self.p_high_0
+        env["P_HIGH_1"] = self.p_high_1
+        env["P_HIGH_2"] = self.p_high_2
+        env["P_HIGH_3"] = self.p_high_3
+        env["P_NORMAL"] = self.p_normal
+        env["P_LOW"] = self.p_low
+
+    @classmethod
+    def from_defaults(
+        cls,
+        *,
+        batch_routes_path: str | Path | None = None,
+        vehicle_cap_max: int = vehicle_cap_max,
+        client_cap_full: int = client_cap_full,
+        client_cap_overflow: int = client_cap_overflow,
+        sensor_measure_period: int = sensor_measure_period,
+        dynamic_enabled: bool = DYNAMIC_ALGORITHM_ENABLED,
+        dynamic_retry_enabled: bool = False,
+        period_seconds: int = 604800,
+        service_seconds: int = SERVICE_SECONDS,
+        unload_seconds: int = UNLOAD_SECONDS,
+        p_high_0: int = P_HIGH_0,
+        p_high_1: int = P_HIGH_1,
+        p_high_2: int = P_HIGH_2,
+        p_high_3: int = P_HIGH_3,
+        p_normal: int = P_NORMAL,
+        p_low: int = P_LOW,
+    ) -> "NetConfig":
+        """File-backed loaders from ``swmdcvrptw.sim_user`` paths, with overridable knobs."""
+        import swmdcvrptw.sim_user as sim_user
+
+        if batch_routes_path is not None:
+            routes_path = str(batch_routes_path)
+        else:
+            routes_path = sim_user.input_path_batch_routes()
+
+        return cls(
+            load_clients=lambda: _load_values(
+                sim_user.input_path_clients, parse_client_line
+            ),
+            load_vehicles=lambda: _load_values(
+                sim_user.input_path_vehicles, parse_vehicle_id_ms
+            ),
+            load_client_state_partitions=lambda: _load_tokens(
+                sim_user.input_path_client_state_partitions, parse_partition_timed_ms
+            ),
+            load_client_states=lambda partition: _load_values(
+                sim_user.input_path_client_states(partition),
+                parse_client_state_timed_ms,
+            ),
+            load_route_partitions=lambda: _load_tokens(
+                sim_user.input_path_map_partitions, parse_partition_timed_ms
+            ),
+            load_route_states=lambda partition: _load_values(
+                sim_user.input_path_map(partition), parse_route_line
+            ),
+            load_batch_routes=lambda: read_batch_routes_from_file(routes_path),
+            vehicle_cap_max=vehicle_cap_max,
+            client_cap_full=client_cap_full,
+            client_cap_overflow=client_cap_overflow,
+            sensor_measure_period=sensor_measure_period,
+            dynamic_enabled=dynamic_enabled,
+            dynamic_retry_enabled=dynamic_retry_enabled,
+            period_seconds=period_seconds,
+            service_seconds=service_seconds,
+            unload_seconds=unload_seconds,
+            p_high_0=p_high_0,
+            p_high_1=p_high_1,
+            p_high_2=p_high_2,
+            p_high_3=p_high_3,
+            p_normal=p_normal,
+            p_low=p_low,
+        )
+
+def build_net(user_code, config: NetConfig):
     # Bind adapter helpers as locals so nested actions close over them
     # (cpnpy rebinds action __globals__ to EvaluationContext.env).
     vehicle_route_product_token = cpn_tokens.vehicle_route_product_token
@@ -114,6 +219,20 @@ def build_net(user_code):
     current_routes_find = cpn_tokens.current_routes_find
     current_routes_upsert = cpn_tokens.current_routes_upsert
     delay_at_location = cpn_tokens.delay_at_location
+
+    vehicle_cap_max = config.vehicle_cap_max
+    client_cap_full = config.client_cap_full
+    client_cap_overflow = config.client_cap_overflow
+    sensor_measure_period = config.sensor_measure_period
+    dynamic_enabled = config.dynamic_enabled
+    SERVICE_SECONDS = config.service_seconds
+    UNLOAD_SECONDS = config.unload_seconds
+    P_HIGH_0 = config.p_high_0
+    P_HIGH_1 = config.p_high_1
+    P_HIGH_2 = config.p_high_2
+    P_HIGH_3 = config.p_high_3
+    P_NORMAL = config.p_normal
+    P_LOW = config.p_low
 
     cs_definitions = """
     colset UNIT = unit;
@@ -178,43 +297,13 @@ def build_net(user_code):
 
     colorsets = parser.parse_definitions(cs_definitions)
 
-    # Path Configuration (ensure absolute paths)
-    PROJECT_ROOT = Path(__file__).resolve().parents[1]
-
-    # Load and initialize data structures
-    loc_file = os.path.join(PROJECT_ROOT, "locations.csv")
-    client_ids = get_client_ids(loc_file)
-
-    v_contracts_file = os.path.join(PROJECT_ROOT, "simulate", "inputs", "vehicle_contracts.csv")
-    with open(v_contracts_file, newline='') as csvfile:
-        vc_obj = VehicleContracts.from_csv_fd(csvfile, VEHICLE_TRUNK_CAPACITY)
-        loaded_vehicle_contracts = vc_obj.vehicle_contracts
-
-    c_contracts_file = os.path.join(PROJECT_ROOT, "simulate", "inputs", "client_contracts.csv")
-    init_client_contracts(c_contracts_file, client_ids)
-    with open(c_contracts_file, newline='') as csvfile:
-        cc_obj = ClientContracts.from_csv_fd(csvfile)
-        loaded_client_contracts = cc_obj.contracts
-
-    c_windows_file = os.path.join(PROJECT_ROOT, "simulate", "inputs", "collection_windows.csv")
-    init_collection_windows(c_windows_file)
-    with open(c_windows_file, newline='') as csvfile:
-        cw_obj = CollectionWindows.from_csv_fd(csvfile)
-        loaded_collection_windows = cw_obj.collection_windows
-
-    r_states_file = os.path.join(PROJECT_ROOT, "route_states.csv")
-    with open(r_states_file, newline='') as csvfile:
-        rs_obj = RouteStates.from_csv_fd(csvfile)
-        loaded_route_states = rs_obj.route_states
-
-    # Reference data on the user module; sim-run metrics live on list-token places.
-    user_code.loaded_client_contracts = loaded_client_contracts
-    user_code.loaded_vehicle_contracts = loaded_vehicle_contracts
-    user_code.loaded_collection_windows = loaded_collection_windows
-    user_code.loaded_route_states = loaded_route_states
-
     context = EvaluationContext(user_code=user_code)
     context.env["Token"] = Token
+    # Actions look up names in EvaluationContext.env (cpnpy rebinds __globals__).
+    # Solvers live in dynamic.routes_dynamic, not sim_user — inject them here.
+    context.env["handle_dynamic_request"] = handle_dynamic_request
+    context.env["apply_route_update"] = apply_route_update
+    config.bind_to_env(context.env)
     global_marking = context.install_global_marking()
 
     cpn = CPN()
@@ -335,12 +424,11 @@ def build_net(user_code):
     cpn.add_place(place_objs['init_vehicles.Init'])
     place_objs['scheduler.PeriodBegin'] = Place('scheduler.PeriodBegin', colorsets['TOKEN'])
     cpn.add_place(place_objs['scheduler.PeriodBegin'])
-    place_objs['scheduler.ThisPeriod'] = Place('scheduler.ThisPeriod', colorsets['E'])
-    cpn.add_place(place_objs['scheduler.ThisPeriod'])
     place_objs['scheduler.DynamicRequestPermit'] = Place('scheduler.DynamicRequestPermit', colorsets['TOKEN'])
     cpn.add_place(place_objs['scheduler.DynamicRequestPermit'])
-    place_objs['scheduler.Period'] = Place('scheduler.Period', colorsets['TOKEN'])
-    cpn.add_place(place_objs['scheduler.Period'])
+    # One-shot week-start token (not a multi-period counter).
+    place_objs['scheduler.WeekStart'] = Place('scheduler.WeekStart', colorsets['TOKEN'])
+    cpn.add_place(place_objs['scheduler.WeekStart'])
     place_objs['scheduler.BatchTrainPermit'] = Place('scheduler.BatchTrainPermit', colorsets['TOKEN'])
     cpn.add_place(place_objs['scheduler.BatchTrainPermit'])
     place_objs['scheduler.DisableToken'] = Place('scheduler.DisableToken', colorsets['TOKEN'])
@@ -421,24 +509,19 @@ def build_net(user_code):
     def action_measure(inp, out):
         out.c_st = find_client_state(inp.c, inp.c_sts)
 
-    trans_objs['main.Measure'] = Transition(name='main.Measure', guard='dynamic_enabled', variables=['c_sts', 'c'],
-                                             action=action_measure,
-                                             priority=P_HIGH_1,
-                                             transition_delay=0)
+    # Require DynamicRequestEnabled so Measure stops after scheduler.Disable
+    # (otherwise SensorScheduler tokens keep Measure firing forever).
+    trans_objs['main.Measure'] = Transition(
+        name='main.Measure',
+        guard='dynamic_enabled',
+        variables=['c_sts', 'c', 'i'],
+        action=action_measure,
+        priority=P_HIGH_1,
+        transition_delay=0,
+    )
     cpn.add_transition(trans_objs['main.Measure'])
     def action_load(inp, out):
-        filename = input_path_client_states(inp.client_state_partition)
-        data = []
-        with open(filename, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                res = parse_client_state_timed_ms(line)
-                if res:
-                    val, ts = res
-                    data.append(val)
-        out.c0 = data
+        out.c0 = list(config.load_client_states(inp.client_state_partition))
 
     trans_objs['init_client_states.Load'] = Transition(name='init_client_states.Load', guard=None,
                                                        variables=['client_state_partition'],
@@ -447,17 +530,7 @@ def build_net(user_code):
                                                        transition_delay=0)
     cpn.add_transition(trans_objs['init_client_states.Load'])
     def action_load_partitions(inp, out):
-        data = []
-        with open(input_path_client_state_partitions, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                res = parse_partition_timed_ms(line)
-                if res:
-                    val, ts = res
-                    data.append(val)
-        out.csp0 = data
+        out.csp0 = list(config.load_client_state_partitions())
 
     trans_objs['init_client_states.LoadPartitions'] = Transition(name='init_client_states.LoadPartitions', guard=None,
                                                                  variables=['i'],
@@ -595,12 +668,17 @@ def build_net(user_code):
                                                                 priority=P_LOW,
                                                                 transition_delay=0)
     cpn.add_transition(trans_objs['execute_route.FinishVehicleRoute'])
-    def action_routes_finished(inp, out):
-        out.t = global_marking.time
-
-    trans_objs['execute_route.RoutesFinished'] = Transition(name='execute_route.RoutesFinished',
-                                                            guard='len(mm_batch["v_ids"]) == 0',
-                                                            variables=['mm_batch'], action=action_routes_finished, transition_delay=0)
+    # Deposit FinishedRoutes at the current clock (no @+ delay). Using
+    # ``@+global_marking.time`` would treat absolute time as a relative delay
+    # and stamp tokens at 2× clock, leaving a future sink that advances deadlock
+    # past week end.
+    trans_objs['execute_route.RoutesFinished'] = Transition(
+        name='execute_route.RoutesFinished',
+        guard='len(mm_batch["v_ids"]) == 0',
+        variables=['mm_batch'],
+        action=None,
+        transition_delay=0,
+    )
     cpn.add_transition(trans_objs['execute_route.RoutesFinished'])
     def action_park(inp, out):
         r = inp.r
@@ -840,11 +918,14 @@ def build_net(user_code):
             }
         out.dyn_req_res = res_obj
 
-    trans_objs['dynamic_algorithm.DynamicRequestHandle'] = Transition(name='dynamic_algorithm.DynamicRequestHandle',
-                                                                      guard="len(vrs) > 0", #'[List.length vrs > 0]',
-                                                                      variables=['dcr', 'vrs', 'rts'],
-                                                                      action=action_dynamic_algorithm_dynamic_request_handle,
-                                                                      transition_delay=120)
+    # attempt > 3 is owned by Skip; without this both transitions compete at priority 0.
+    trans_objs['dynamic_algorithm.DynamicRequestHandle'] = Transition(
+        name='dynamic_algorithm.DynamicRequestHandle',
+        guard='len(vrs) > 0 and dcr["_$2"] <= 3',
+        variables=['dcr', 'vrs', 'rts'],
+        action=action_dynamic_algorithm_dynamic_request_handle,
+        transition_delay=120,
+    )
     cpn.add_transition(trans_objs['dynamic_algorithm.DynamicRequestHandle'])
     def action_dynamic_algorithm_apply_route_update(inp, out):
         vrs_objs = tokens_to_vehicle_routes(inp.vrs)
@@ -898,19 +979,17 @@ def build_net(user_code):
     trans_objs['dynamic_algorithm.Skip'] = Transition(name='dynamic_algorithm.Skip', guard='dcr["_$2"] > 3',
                                                       variables=['dcr', 'vrs'], action=None, transition_delay=0)
     cpn.add_transition(trans_objs['dynamic_algorithm.Skip'])
+    # Re-queue ignored requests so attempt can climb to Skip when enabled.
+    trans_objs['dynamic_algorithm.RetryUnable'] = Transition(
+        name='dynamic_algorithm.RetryUnable',
+        guard='dynamic_retry_enabled',
+        variables=['dcr'],
+        action=None,
+        transition_delay=0,
+    )
+    cpn.add_transition(trans_objs['dynamic_algorithm.RetryUnable'])
     def action_init_route_states_load(inp, out):
-        filename = input_path_map(inp.route_partition)
-        data = []
-        with open(filename, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                res = parse_route_line(line)
-                if res:
-                    val, ts = res
-                    data.append(val)
-        out.r0 = data
+        out.r0 = list(config.load_route_states(inp.route_partition))
 
     trans_objs['init_route_states.Load'] = Transition(name='init_route_states.Load', guard=None,
                                                       variables=['route_partition'],
@@ -919,18 +998,7 @@ def build_net(user_code):
                                                       transition_delay=0)
     cpn.add_transition(trans_objs['init_route_states.Load'])
     def action_init_route_states_load_partitions(inp, out):
-        filename = input_path_map_partitions
-        data = []
-        with open(filename, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                res = parse_partition_timed_ms(line)
-                if res:
-                    val, ts = res
-                    data.append(val)
-        out.rp0 = data
+        out.rp0 = list(config.load_route_partitions())
 
     trans_objs['init_route_states.LoadPartitions'] = Transition(name='init_route_states.LoadPartitions', guard=None,
                                                                 variables=['i'],
@@ -939,18 +1007,7 @@ def build_net(user_code):
                                                                 transition_delay=0)
     cpn.add_transition(trans_objs['init_route_states.LoadPartitions'])
     def action_init_clients_load(inp, out):
-        filename = input_path_clients
-        data = []
-        with open(filename, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                res = parse_client_line(line)
-                if res:
-                    val, ts = res
-                    data.append(val)
-        out.cl0 = data
+        out.cl0 = list(config.load_clients())
 
     trans_objs['init_clients.Load'] = Transition(name='init_clients.Load', guard=None, variables=['i'],
                                                  action=action_init_clients_load,
@@ -958,18 +1015,7 @@ def build_net(user_code):
                                                  transition_delay=0)
     cpn.add_transition(trans_objs['init_clients.Load'])
     def action_init_vehicles_load(inp, out):
-        filename = input_path_vehicles
-        data = []
-        with open(filename, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                res = parse_vehicle_id_ms(line)
-                if res:
-                    val, ts = res
-                    data.append(val)
-        out.vid0 = data
+        out.vid0 = list(config.load_vehicles())
 
     trans_objs['init_vehicles.Load'] = Transition(name='init_vehicles.Load', guard=None, variables=['i'],
                                                   action=action_init_vehicles_load,
@@ -977,50 +1023,16 @@ def build_net(user_code):
                                                   transition_delay=0)
     cpn.add_transition(trans_objs['init_vehicles.Load'])
     def action_write_input(inp, out):
-        period = inp.tp
-        write_clients_to_file(output_path_batch_model_param_clients(period), inp.cs)
-        write_vehicles_to_file(output_path_batch_model_param_vehicles(period), inp.v_ids)
-
-        if USE_PRETRAINED_BATCH_MODEL:
-            routes_path = input_path_batch_routes(period)
-            vehicle_ids_set = set(inp.v_ids)
-            vr_objs = [
-                vr for vr in read_batch_routes_from_file(routes_path)
-                if vr.state.vehicle_id in vehicle_ids_set
-            ]
-        else:
-            client_ids_set = set(inp.cs)
-            vehicle_ids_set = set(inp.v_ids)
-
-            filtered_client_contracts = [
-                cc for cc in loaded_client_contracts if cc.client_id in client_ids_set
-            ]
-            filtered_vehicle_contracts = [
-                vc for vc in loaded_vehicle_contracts if vc.vehicle_id in vehicle_ids_set
-            ]
-
-            scheduled_routes = create_batch_weekly_routes(
-                client_contracts=filtered_client_contracts,
-                vehicle_contracts=filtered_vehicle_contracts,
-                maps=loaded_route_states,
-                service_client_sec=SERVICE_SECONDS,
-                unload_sec=UNLOAD_SECONDS,
-                time_grid_step_sec=3600,
-                max_unload_copies_per_period=MAX_UNLOADS_PET_TRIP,
-                unload_fixed_penalty=0,
-                min_load_ratio_at_unload=0.1,
-                scheduling_windows=[(w.start_time, w.end_time) for w in loaded_collection_windows],
-                fixed_snapshot_time=None,
-                max_periods_per_vehicle=MAX_VEHICLE_TRIPS,
-                max_time_sec=MAX_BATCH_MODEL_COMPUTE_TIME_SEC
-            )
-            vr_objs = [sr.to_vehicle_route() for sr in scheduled_routes]
-
+        vehicle_ids_set = set(inp.v_ids)
+        vr_objs = [
+            vr for vr in config.load_batch_routes()
+            if vr.state.vehicle_id in vehicle_ids_set
+        ]
         out.r0 = vehicle_routes_to_timed_tokens(vr_objs)
 
     trans_objs['batch_algorithm.WriteInput'] = Transition(name='batch_algorithm.WriteInput',
                                                           guard='len(cs) > 0 and len(v_ids) > 0',
-                                                          variables=['cs', 'v_ids', 'i', 'tp'],
+                                                          variables=['cs', 'v_ids', 'i'],
                                                           action=action_write_input,
                                                           priority=P_LOW,  # Lower priority than init
                                                           transition_delay=0)
@@ -1048,12 +1060,13 @@ def build_net(user_code):
                                                          priority=P_NORMAL,
                                                          transition_delay=0)
     cpn.add_transition(trans_objs['execute_route.WaitAtDepot'])
-    trans_objs['scheduler.ScheduleNext'] = Transition(name='scheduler.ScheduleNext', guard=None,
-                                                      variables=['tok', 'tp'],
-                                                      action=None,
-                                                      priority=P_LOW,
-                                                      transition_delay=0)
-    cpn.add_transition(trans_objs['scheduler.ScheduleNext'])
+    # One-shot: kick off the single scheduled week (no period counter).
+    trans_objs['scheduler.StartWeek'] = Transition(name='scheduler.StartWeek', guard=None,
+                                                   variables=['tok'],
+                                                   action=None,
+                                                   priority=P_LOW,
+                                                   transition_delay=0)
+    cpn.add_transition(trans_objs['scheduler.StartWeek'])
     trans_objs['scheduler.Enable'] = Transition(name='scheduler.Enable', guard=None, variables=['tok'], action=None,
                                                 transition_delay=0)
     cpn.add_transition(trans_objs['scheduler.Enable'])
@@ -1067,31 +1080,25 @@ def build_net(user_code):
                                                  action=None, transition_delay=0)
     cpn.add_transition(trans_objs['scheduler.Disable'])
     def action_scheduler_write_metrics(inp, out):
-        # PeriodEndToken carries the period that just finished (do not use
-        # ThisPeriod — ScheduleNext may already have advanced it).
-        period = inp.tok
+        from pathlib import Path
 
-        write_metric_drive_routes_to_file(
-            output_path_metric_drive_routes(period),
-            inp.m_drive,
+        from metric.bundle import bundle_from_collectors, stash_last_metric_flush, write_metric_bundle
+
+        bundle = bundle_from_collectors(
+            m_drive=inp.m_drive,
+            m_unload=inp.m_unload,
+            m_cstate=inp.m_cstate,
+            m_vstate=inp.m_vstate,
+            m_served=inp.m_served,
         )
-        write_metric_vehicle_unloads_to_file(
-            output_path_metric_vehicle_unloads(period),
-            inp.m_unload,
+        write_metric_bundle(
+            bundle,
+            Path(output_path_metric_drive_routes()).parent,
+            day=1,
         )
-        write_metric_client_states_to_file(
-            output_path_metric_client_states(period),
-            inp.m_cstate,
-        )
-        write_metric_vehicle_states_to_file(
-            output_path_metric_vehicle_states(period),
-            inp.m_vstate,
-        )
-        write_metric_client_served_to_file(
-            output_path_metric_client_served(period),
-            inp.m_served,
-        )
-        # Redeposit empty list tokens (sensor/request cleared for next period).
+        # Action globals are rebound to EvaluationContext.env.
+        stash_last_metric_flush(globals(), bundle)
+
         out.m_drive = []
         out.m_unload = []
         out.m_cstate = []
@@ -1100,9 +1107,6 @@ def build_net(user_code):
         out.m_sensor = []
         out.m_req = []
 
-    # Above ScheduleNext (P_LOW): at week end both can be enabled; Streamlit picks
-    # enabled[0] among best priority, so equal priority lets ScheduleNext run first,
-    # advance ThisPeriod, and abort pretrained period-2 load before metrics flush.
     trans_objs['scheduler.WriteMetrics'] = Transition(
         name='scheduler.WriteMetrics',
         guard=None,
@@ -1150,9 +1154,15 @@ def build_net(user_code):
                     expression='[m_sensor]'))
     cpn.add_arc(Arc(source=place_objs['main.SensorScheduler'], target=trans_objs['main.Measure'], expression='c'))
     cpn.add_arc(Arc(source=place_objs['main.ClientStates'], target=trans_objs['main.Measure'], expression='c_sts'))
+    cpn.add_arc(
+        Arc(source=place_objs['main.DynamicRequestEnabled'], target=trans_objs['main.Measure'], expression='i')
+    )
     cpn.add_arc(Arc(source=trans_objs['main.Measure'], target=place_objs['main.SensorScheduler'],
                     expression='c@+sensor_measure_period'))
     cpn.add_arc(Arc(source=trans_objs['main.Measure'], target=place_objs['main.ClientStates'], expression='[c_sts]'))
+    cpn.add_arc(
+        Arc(source=trans_objs['main.Measure'], target=place_objs['main.DynamicRequestEnabled'], expression='i')
+    )
     cpn.add_arc(Arc(source=trans_objs['main.Measure'], target=place_objs['main.ClientRequest'],
                     expression='[{"c_id": c_st["id"], "r_time": global_marking.time, "overflow": (c_st["cap"] >= client_cap_overflow)}] if c_st["cap"] >= client_cap_full else []'))
     cpn.add_arc(Arc(source=place_objs['init_client_states.Partitions'], target=trans_objs['init_client_states.Load'],
@@ -1216,8 +1226,12 @@ def build_net(user_code):
     cpn.add_arc(Arc(source=place_objs['main.ModelMeta'], target=trans_objs['execute_route.RoutesFinished'],
                     expression='mm_batch'))
     cpn.add_arc(
-        Arc(source=trans_objs['execute_route.RoutesFinished'], target=place_objs['execute_route.FinishedRoutes'],
-            expression='[mm_batch["day"]]@+global_marking.time'))
+        Arc(
+            source=trans_objs['execute_route.RoutesFinished'],
+            target=place_objs['execute_route.FinishedRoutes'],
+            expression='[mm_batch["day"]]',
+        )
+    )
     cpn.add_arc(Arc(source=place_objs['execute_route.Unloading'], target=trans_objs['execute_route.WaitAtUnload'],
                     expression='r'))
     cpn.add_arc(Arc(source=place_objs['metrics.VehicleStates'], target=trans_objs['execute_route.WaitAtUnload'],
@@ -1367,6 +1381,20 @@ def build_net(user_code):
             expression='dcr'))
     cpn.add_arc(
         Arc(source=trans_objs['dynamic_algorithm.Skip'], target=place_objs['main.CurrentRoutes'], expression='[vrs]'))
+    cpn.add_arc(
+        Arc(
+            source=place_objs['dynamic_algorithm.IgnoredUnableToHandle'],
+            target=trans_objs['dynamic_algorithm.RetryUnable'],
+            expression='dcr',
+        )
+    )
+    cpn.add_arc(
+        Arc(
+            source=trans_objs['dynamic_algorithm.RetryUnable'],
+            target=place_objs['dynamic_algorithm.InProgress'],
+            expression='dcr',
+        )
+    )
     cpn.add_arc(Arc(source=place_objs['init_route_states.Partitions'], target=trans_objs['init_route_states.Load'],
                     expression='route_partition'))
     cpn.add_arc(Arc(source=trans_objs['init_route_states.Load'], target=place_objs['main.Route'], expression='r0'))
@@ -1387,30 +1415,20 @@ def build_net(user_code):
                     expression='v_ids'))
     cpn.add_arc(Arc(source=place_objs['main.BatchTrainEnabled'], target=trans_objs['batch_algorithm.WriteInput'],
                     expression='i'))
-    cpn.add_arc(Arc(source=place_objs['scheduler.ThisPeriod'], target=trans_objs['batch_algorithm.WriteInput'],
-                    expression='tp'))
     cpn.add_arc(Arc(source=trans_objs['batch_algorithm.WriteInput'], target=place_objs['main.AvailableClients'],
                     expression='[cs]'))
     cpn.add_arc(Arc(source=trans_objs['batch_algorithm.WriteInput'], target=place_objs['main.AvailableVehicles'],
                     expression='[v_ids]'))
-    cpn.add_arc(Arc(source=trans_objs['batch_algorithm.WriteInput'], target=place_objs['scheduler.ThisPeriod'],
-                    expression='tp'))
     cpn.add_arc(Arc(source=trans_objs['batch_algorithm.WriteInput'], target=place_objs['main.ModelMeta'],
-                    expression='{"day": tp, "v_ids": v_ids}'))
+                    expression='{"day": 1, "v_ids": v_ids}'))
     cpn.add_arc(Arc(source=trans_objs['batch_algorithm.WriteInput'], target=place_objs['main.PendingVehicleRoute'],
                     expression='r0'))
     cpn.add_arc(
-        Arc(source=place_objs['scheduler.Period'], target=trans_objs['scheduler.ScheduleNext'], expression='tok'))
-    cpn.add_arc(Arc(source=place_objs['scheduler.ThisPeriod'], target=trans_objs['scheduler.ScheduleNext'],
-                    expression='tp'))
-    # cpn.add_arc(Arc(source=trans_objs['scheduler.ScheduleNext'], target=place_objs['scheduler.Period'],
-    #                 expression='(tok+1)@+604800'))
-    cpn.add_arc(Arc(source=trans_objs['scheduler.ScheduleNext'], target=place_objs['scheduler.ThisPeriod'],
-                    expression='tp+1'))
+        Arc(source=place_objs['scheduler.WeekStart'], target=trans_objs['scheduler.StartWeek'], expression='tok'))
     cpn.add_arc(
-        Arc(source=trans_objs['scheduler.ScheduleNext'], target=place_objs['scheduler.PeriodBegin'], expression='tok'))
-    cpn.add_arc(Arc(source=trans_objs['scheduler.ScheduleNext'], target=place_objs['scheduler.PeriodEndToken'],
-                    expression='tok@+604800'))
+        Arc(source=trans_objs['scheduler.StartWeek'], target=place_objs['scheduler.PeriodBegin'], expression='tok'))
+    cpn.add_arc(Arc(source=trans_objs['scheduler.StartWeek'], target=place_objs['scheduler.PeriodEndToken'],
+                    expression='tok@+period_seconds'))
     cpn.add_arc(
         Arc(source=place_objs['scheduler.PeriodBegin'], target=trans_objs['scheduler.Enable'], expression='tok'))
     cpn.add_arc(Arc(source=trans_objs['scheduler.Enable'], target=place_objs['scheduler.BatchTrainPermit'],
@@ -1426,7 +1444,7 @@ def build_net(user_code):
     cpn.add_arc(Arc(source=trans_objs['scheduler.AddToken2'], target=place_objs['main.DynamicRequestEnabled'],
                     expression='tok'))
     cpn.add_arc(Arc(source=trans_objs['scheduler.AddToken2'], target=place_objs['scheduler.DisableToken'],
-                    expression='tok@+604800'))
+                    expression='tok@+period_seconds'))
     cpn.add_arc(
         Arc(source=place_objs['main.DynamicRequestEnabled'], target=trans_objs['scheduler.Disable'], expression='i'))
     cpn.add_arc(
@@ -1497,159 +1515,6 @@ def build_net(user_code):
     marking.set_tokens('init_route_states.Init', [1])
     marking.set_tokens('init_clients.Init', [1])
     marking.set_tokens('init_vehicles.Init', [1])
-    marking.set_tokens('scheduler.Period', [1])
-    marking.set_tokens('scheduler.ThisPeriod', [0])
+    marking.set_tokens('scheduler.WeekStart', [1])
 
     return cpn, marking, context
-
-
-# Session caches one SimulationRuntime (owns marking + context). Legacy triple keys
-# (mtdvrptw_cpn / _marking / _context / _cpn_built) are ignored — never rehydrate them.
-STREAMLIT_SESSION_RUNTIME = "mtdvrptw_runtime"
-
-
-def get_or_build_runtime_for_streamlit(user_code, session_state) -> SimulationRuntime:
-    """Build once per Streamlit session; return the cached SimulationRuntime.
-
-    The runtime owns the live Marking and EvaluationContext. Period metrics live on
-    list-token places in the marking, so Reset restores empty collectors via the
-    initial marking deepcopy (no env-list clear).
-    """
-    cached = session_state.get(STREAMLIT_SESSION_RUNTIME)
-    if isinstance(cached, SimulationRuntime):
-        return cached
-    cpn, marking, context = build_net(user_code)
-    runtime = SimulationRuntime(cpn, marking, context)
-    session_state[STREAMLIT_SESSION_RUNTIME] = runtime
-    return runtime
-
-
-def _configure_simulation_logging():
-    import logging
-    import sys
-    from pathlib import Path
-
-    log = logging.getLogger("cpn.sim")
-    if log.handlers:
-        return log
-
-    log.setLevel(logging.INFO)
-    handler = logging.StreamHandler(sys.stderr)
-    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
-    log.addHandler(handler)
-
-    log_path = Path(__file__).resolve().parents[1] / "simulate" / "cpn_sim.log"
-    file_handler = logging.FileHandler(log_path, encoding="utf-8")
-    file_handler.setFormatter(handler.formatter)
-    log.addHandler(file_handler)
-    log.info("Simulation logging to stderr and %s", log_path)
-    return log
-
-
-class LoggingCPNStreamlitVisualizer(CPNStreamlitVisualizer):
-    """Mirror transition results to stderr/log file; keep Streamlit status UI unchanged.
-
-    Construct with ``runtime=`` so marking/context stay on SimulationRuntime.
-    ``session_key`` caches that runtime in Streamlit session state (not a Marking).
-    """
-
-    def _log_sim_error(self, exc: BaseException, *, prefix: str) -> None:
-        import traceback
-
-        log = _configure_simulation_logging()
-        self._record_sim_error(exc)
-        trace = traceback.format_exc()
-        log.error("%s: %s", prefix, exc)
-        log.error(trace.rstrip())
-
-    def fire(self, transition_name: str) -> dict:
-        import streamlit as st
-
-        log = _configure_simulation_logging()
-        info = super().fire(transition_name)
-        error = st.session_state.get(self._k("sim_error"))
-        if error:
-            log.error("Failed to fire %s: %s", transition_name, error)
-            trace = st.session_state.get(self._k("sim_error_trace"))
-            if trace:
-                log.error(trace.rstrip())
-        else:
-            log.info("Fired %s at clock %s", transition_name, self.marking.global_clock)
-        return info
-
-    def render(self, height: int = 800):
-        import streamlit as st
-
-        super().render(height=height)
-        guard_errors = self.context.guard_errors
-        if not guard_errors:
-            return
-        log = _configure_simulation_logging()
-        seen_key = self._k("logged_guard_errors")
-        seen = st.session_state.setdefault(seen_key, set())
-        for name, message in guard_errors.items():
-            token = f"{name}:{message}"
-            if token in seen:
-                continue
-            seen.add(token)
-            log.error("Guard evaluation failed for %s: %s", name, message)
-
-
-def execute(user_code):
-    import streamlit as st
-    import sys
-    from streamlit.web import cli as stcli
-
-    if "streamlit" not in sys.modules or not sys.modules["streamlit"].runtime.exists():
-        sys.argv = ["streamlit", "run", sys.argv[0]]
-        sys.exit(stcli.main())
-
-    _configure_simulation_logging()
-
-    st.set_page_config(layout="wide", page_title="CPN-py Visualizer")
-    st.title("CPN-py Interactive Visualizer")
-
-    runtime = get_or_build_runtime_for_streamlit(user_code, st.session_state)
-    viz = LoggingCPNStreamlitVisualizer(
-        runtime=runtime,
-        session_key=STREAMLIT_SESSION_RUNTIME,
-    )
-    viz.register_monitor(
-        "Drive enabled",
-        lambda cpn, marking: True,
-        before=True,
-        transition_name="execute_route.Drive",
-        default_enabled=False
-    )
-    viz.register_monitor(
-        "WriteInput enabled",
-        lambda cpn, marking: True,
-        before=True,
-        transition_name="batch_algorithm.WriteInput",
-        default_enabled=True,
-    )
-    viz.render(height=800)
-
-
-if __name__ == '__main__':
-    import importlib
-    import sys
-    from pathlib import Path
-
-
-    def load_user_module(project_src: str, entry_module: str):
-        project_src = str(Path(project_src).resolve())
-        sys.path.insert(0, project_src)
-        try:
-            return importlib.import_module(entry_module)
-        finally:
-            sys.path.pop(0)
-
-
-    project_root = Path(__file__).resolve().parents[1]
-    user_mod = load_user_module(
-        project_src=str(project_root),
-        entry_module="sim_user"
-    )
-
-    execute(user_mod)

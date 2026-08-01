@@ -11,3 +11,7 @@ docs/*
 # Offline OCEL exports (large; regenerate via sim_ocel.py)
 simulate/ocel/
 *.jsonocel
+CONCEPTS.md
+cpn-py.code-workspace
+docs
+legacy

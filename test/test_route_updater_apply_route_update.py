@@ -1,8 +1,8 @@
 import unittest
 
-from datatype import VehicleRoute, VehicleState, Location, VehicleRouteUpdate, VehicleRoutes, RouteUpdateGroup, \
+from common.datatype import VehicleRoute, VehicleState, Location, VehicleRouteUpdate, VehicleRoutes, RouteUpdateGroup, \
     ClientRequest, Locations, DynamicClientRequest
-from routes_dynamic import handle_dynamic_request, apply_route_update
+from dynamic.routes_dynamic import handle_dynamic_request, apply_route_update
 
 
 class TestApplyRouteUpdateLogic(unittest.TestCase):
