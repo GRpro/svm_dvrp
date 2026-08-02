@@ -1,12 +1,8 @@
-"""Project WriteMetrics CSV row payloads from domain OCEL objects/events.
+"""Project metric CSV row payloads from domain OCEL objects/events.
 
 Ignores ``METRIC_*`` object types so the same projector works before and after
-metric places are removed. Pair OCEL + WriteMetrics goldens from the same seed::
-
-    python run_sim_ocel.py --seed 0
-    # keep simulate/metric/metric_*.csv from WriteMetrics
-    python sim_ocel_metrics.py --ocel simulate/ocel/run.jsonocel
-    # projected CSVs land in simulate/ocel/ (not simulate/metric/)
+metric collector places are removed. Metrics are an in-memory ``MetricBundle``
+from ``project_all_metrics`` (no CSV write path).
 """
 
 from __future__ import annotations
@@ -132,13 +128,13 @@ class OcelIndex:
                 "sim_time": sim_time,
             }
 
-    def _write_metrics_eids(self) -> List[Tuple[int, str]]:
-        rows = self.events[self.events["ocel:activity"] == "scheduler.WriteMetrics"]
+    def _horizon_complete_eids(self) -> List[Tuple[int, str]]:
+        rows = self.events[self.events["ocel:activity"] == "scheduler.CompleteHorizon"]
         return [(int(r["_eid_n"]), str(r["ocel:eid"])) for _, r in rows.iterrows()]
 
     def _run_frame(self):
-        """Events before the first WriteMetrics flush, or the full log if none."""
-        boundaries = self._write_metrics_eids()
+        """Events before the first CompleteHorizon, or the full log if none."""
+        boundaries = self._horizon_complete_eids()
         if not boundaries:
             return self.events
         end_n = boundaries[0][0]
@@ -322,11 +318,11 @@ def project_client_states(
 
 def project_client_served(index: OcelIndex) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
-    for ev in index.iter_events("execute_route.SaveClientServed"):
+    for ev in index.iter_events("execute_route.Serve"):
         objs = index.domain_objects_by_type(ev["eid"])
         served = objs.get("SERVED_CLIENT", [])
         if not served:
-            raise OcelProjectError(f"SaveClientServed {ev['eid']}: missing SERVED_CLIENT")
+            raise OcelProjectError(f"Serve {ev['eid']}: missing SERVED_CLIENT")
         sc = served[0]
         rows.append(
             {
@@ -347,12 +343,15 @@ def project_vehicle_unloads(
     vehicle_cap_max: int = vehicle_cap_max,
 ) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
-    for ev in index.iter_events("execute_route.SaveVehicleUnload"):
+    for ev in index.iter_events("execute_route.Unload"):
         objs = index.domain_objects_by_type(ev["eid"])
         vrs = objs.get("VEHICLE_ROUTE", [])
         if not vrs:
-            raise OcelProjectError(f"SaveVehicleUnload {ev['eid']}: missing VEHICLE_ROUTE")
-        vehicle = _vehicle_from_route(vrs[0])
+            raise OcelProjectError(f"Unload {ev['eid']}: missing VEHICLE_ROUTE")
+        # Before unload: remaining capacity is lower than after refill.
+        vehicle = _vehicle_from_route(
+            min(vrs, key=lambda vr: _vehicle_from_route(vr)["cap"])
+        )
         rows.append(
             {
                 "v_id": vehicle["id"],
@@ -384,13 +383,3 @@ def project_all_metrics(
         "vehicle_states": project_vehicle_states(index),
         "client_served": project_client_served(index),
     }
-
-
-def write_projected_metrics(
-    metrics: Dict[str, List[Dict[str, Any]]],
-    out_dir: Path | str,
-) -> Dict[str, Path]:
-    """Write the five CSV families via shared MetricBundle writers; return paths."""
-    from metric.bundle import write_metric_bundle
-
-    return write_metric_bundle(metrics, out_dir)

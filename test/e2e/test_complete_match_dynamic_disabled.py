@@ -146,41 +146,33 @@ def test_complete_match_dynamic_disabled(tmp_path):
     # dynamic must stay off so Measure/Accept cannot rewrite the fixed batch route
     assert sim_user.dynamic_enabled is False
     with restore_sim_paths(sim_user):
-        _ocel_path, live, projected = run_sim_pipeline(
+        _ocel_path, projected = run_sim_pipeline(
             sim_user,
             tmp_path,
             seed=0,
             config=_ideal_case_config(),
         )
-        n_live = normalize_metric_bundle(live)
-        n_proj = normalize_metric_bundle(projected)
-        n_gold = normalize_metric_bundle(GOLDEN)
-        # live WriteMetrics flush must match the locked ideal golden
-        assert n_live == n_gold
-        # OCEL domain projection must reproduce the same MetricBundle
-        assert n_proj == n_gold
-        # live and projected must agree with each other
-        assert n_live == n_proj
+        assert normalize_metric_bundle(projected) == normalize_metric_bundle(GOLDEN)
 
-        served_counts = Counter(row["c_id"] for row in live["client_served"])
+        served_counts = Counter(row["c_id"] for row in projected["client_served"])
         # two trips × two clients
         assert served_counts == {"c1": 2, "c2": 2}
         # each serve empties a full 100 fill (no mid-route overflow)
-        assert all(row["cap"] == 100 for row in live["client_served"])
+        assert all(row["cap"] == 100 for row in projected["client_served"])
         # ideal case never leaves a client partially served
-        assert all(row["overflow"] is False and row["done"] is True for row in live["client_served"])
+        assert all(row["overflow"] is False and row["done"] is True for row in projected["client_served"])
         # client state rows never hit full/overflow thresholds
-        assert all(row["overflow"] is False and row["full"] is False for row in live["client_states"])
+        assert all(row["overflow"] is False and row["full"] is False for row in projected["client_states"])
         # initial partition puts both clients at cap 100
-        assert any(row["s_time"] == 0 and row["cap"] == 100 for row in live["client_states"])
+        assert any(row["s_time"] == 0 and row["cap"] == 100 for row in projected["client_states"])
         # refill at trip-1 depot return time
-        assert any(row["s_time"] == REFILL_AT and row["cap"] == 100 for row in live["client_states"])
+        assert any(row["s_time"] == REFILL_AT and row["cap"] == 100 for row in projected["client_states"])
         # one unload per trip
-        assert len(live["vehicle_unloads"]) == 2
+        assert len(projected["vehicle_unloads"]) == 2
         # each unload dumps both clients' fills
-        assert all(row["cap"] == 200 for row in live["vehicle_unloads"])
+        assert all(row["cap"] == 200 for row in projected["vehicle_unloads"])
         # uniform map edge length in this closed-form scenario
-        assert all(row["drive_distance"] == 100 for row in live["drive_routes"])
+        assert all(row["drive_distance"] == 100 for row in projected["drive_routes"])
         # trip ends unload then depot
-        assert live["drive_routes"][-2]["e_loc"] == "unload"
-        assert live["drive_routes"][-1]["e_loc"] == "depot"
+        assert projected["drive_routes"][-2]["e_loc"] == "unload"
+        assert projected["drive_routes"][-1]["e_loc"] == "depot"

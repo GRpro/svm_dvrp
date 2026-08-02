@@ -140,11 +140,14 @@ def test_build_net_has_no_env_metric_collectors():
         "metric_vehicle_state",
         "handled_dynamic_client_requests",
         "_sim_time",
+        "last_metric_flush",
     ):
         assert key not in context.env
-    drive = marking.get_multiset("metrics.DriveRoute").tokens
-    assert len(drive) == 1
-    assert drive[0].value == []
+    sensor = marking.get_multiset("metrics.ClientRequestSensor").tokens
+    assert len(sensor) == 1
+    assert sensor[0].value == []
+    assert _cpn.get_transition_by_name("scheduler.CompleteHorizon") is not None
+    assert _cpn.get_place_by_name("metrics.DriveRoute") is None
 
 
 def test_start_route_guard_accepts_dict_vehicle_route_token():

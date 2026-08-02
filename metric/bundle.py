@@ -1,9 +1,8 @@
-"""Shared in-memory metric payloads (compute separate from CSV write)."""
+"""Shared in-memory metric payloads (MetricBundle)."""
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Any, Dict, List, Mapping, MutableMapping, Sequence
+from typing import Any, Dict, List, Mapping, Sequence
 
 METRIC_FAMILY_KEYS = (
     "drive_routes",
@@ -18,24 +17,6 @@ MetricBundle = Dict[str, List[Dict[str, Any]]]
 
 def empty_metric_bundle() -> MetricBundle:
     return {key: [] for key in METRIC_FAMILY_KEYS}
-
-
-def bundle_from_collectors(
-    *,
-    m_drive: Sequence[Dict[str, Any]] | None = None,
-    m_unload: Sequence[Dict[str, Any]] | None = None,
-    m_cstate: Sequence[Dict[str, Any]] | None = None,
-    m_vstate: Sequence[Dict[str, Any]] | None = None,
-    m_served: Sequence[Dict[str, Any]] | None = None,
-) -> MetricBundle:
-    """Copy WriteMetrics collector list-tokens into a MetricBundle."""
-    return {
-        "drive_routes": [dict(row) for row in (m_drive or [])],
-        "vehicle_unloads": [dict(row) for row in (m_unload or [])],
-        "client_states": [dict(row) for row in (m_cstate or [])],
-        "vehicle_states": [dict(row) for row in (m_vstate or [])],
-        "client_served": [dict(row) for row in (m_served or [])],
-    }
 
 
 def normalize_metric_bundle(bundle: Mapping[str, Sequence[Mapping[str, Any]]]) -> MetricBundle:
@@ -58,47 +39,3 @@ def _freeze(value: Any) -> Any:
     if isinstance(value, list):
         return tuple(_freeze(v) for v in value)
     return value
-
-
-def write_metric_bundle(
-    bundle: Mapping[str, Sequence[Mapping[str, Any]]],
-    metric_dir: Path | str,
-) -> Dict[str, Path]:
-    """Write the five CSV families via ``sim_user`` writers; return paths."""
-    from swmdcvrptw.sim_user import (
-        write_metric_client_served_to_file,
-        write_metric_client_states_to_file,
-        write_metric_drive_routes_to_file,
-        write_metric_vehicle_states_to_file,
-        write_metric_vehicle_unloads_to_file,
-    )
-
-    metric_dir = Path(metric_dir)
-    metric_dir.mkdir(parents=True, exist_ok=True)
-    paths = {
-        "drive_routes": metric_dir / "metric_drive_routes.csv",
-        "vehicle_unloads": metric_dir / "metric_vehicle_unloads.csv",
-        "client_states": metric_dir / "metric_client_states.csv",
-        "vehicle_states": metric_dir / "metric_vehicle_states.csv",
-        "client_served": metric_dir / "metric_client_served.csv",
-    }
-    write_metric_drive_routes_to_file(str(paths["drive_routes"]), list(bundle.get("drive_routes", [])))
-    write_metric_vehicle_unloads_to_file(
-        str(paths["vehicle_unloads"]), list(bundle.get("vehicle_unloads", []))
-    )
-    write_metric_client_states_to_file(
-        str(paths["client_states"]), list(bundle.get("client_states", []))
-    )
-    write_metric_vehicle_states_to_file(
-        str(paths["vehicle_states"]), list(bundle.get("vehicle_states", []))
-    )
-    write_metric_client_served_to_file(
-        str(paths["client_served"]), list(bundle.get("client_served", []))
-    )
-    return paths
-
-
-def stash_last_metric_flush(env: MutableMapping[str, Any], bundle: MetricBundle) -> None:
-    env["last_metric_flush"] = {
-        key: [dict(row) for row in bundle.get(key, [])] for key in METRIC_FAMILY_KEYS
-    }

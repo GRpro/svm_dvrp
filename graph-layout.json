@@ -105,10 +105,6 @@
       "x": 393,
       "y": -171
     },
-    "execute_route.Metric_VR": {
-      "x": 1169,
-      "y": -797
-    },
     "execute_route.Metric_SC": {
       "x": 726,
       "y": -789
@@ -241,11 +237,7 @@
       "x": 986,
       "y": -798
     },
-    "execute_route.SaveVehicleUnload": {
-      "x": 1173,
-      "y": -677
-    },
-    "execute_route.SaveClientServed": {
+    "execute_route.DropServedClient": {
       "x": 727,
       "y": -686
     },
@@ -317,7 +309,7 @@
       "x": 641,
       "y": 178
     },
-    "scheduler.WriteMetrics": {
+    "scheduler.CompleteHorizon": {
       "x": 1541,
       "y": -85
     }

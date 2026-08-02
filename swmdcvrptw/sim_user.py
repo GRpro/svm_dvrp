@@ -221,65 +221,6 @@ def write_map_to_file(filename: str, routes: List[Dict]):
     write_list_to_file(filename, "from,to,e_time,e_dist", lines)
 
 
-def write_metric_drive_routes_to_file(filename: str, metrics: List[Dict]):
-    # METRIC_DRIVE_POINTS: v_id, s_loc, e_loc, s_time, e_time, drive_time, drive_distance
-    lines = [
-        f"{m['v_id']},{m['s_loc']},{m['e_loc']},{m['s_time']},{m['e_time']},"
-        f"{m['drive_time']},{m['drive_distance']}"
-        for m in metrics
-    ]
-    write_list_to_file(
-        filename,
-        "vehicle_id,start_loc,end_loc,start_time,end_time,drive_time,drive_distance",
-        lines,
-    )
-
-
-def write_metric_vehicle_unloads_to_file(filename: str, metrics: List[Dict]):
-    # METRIC_VEHICLE_UNLOAD: v_id, dist_trvl, u_time, cap
-    lines = [
-        f"{m['v_id']},{m['dist_trvl']},{m['u_time']},{m['cap']}"
-        for m in metrics
-    ]
-    write_list_to_file(filename, "vehicle_id,dist_traveled,unload_time,capacity", lines)
-
-
-def write_metric_client_states_to_file(filename: str, metrics: List[Dict]):
-    # metric_client_state = {c_id:STRING, s_time:TIME, cap:INT, full:BOOL, overflow:BOOL}
-    lines = [
-        f"{m['c_id']},{m['s_time']},{m['cap']},{m['full']},{m['overflow']}"
-        for m in metrics
-    ]
-    write_list_to_file(filename, "client_id,start_time,capacity,full,overflow", lines)
-
-
-def write_metric_vehicle_states_to_file(filename: str, metrics: List[Dict]):
-    # METRIC_VEHICLE_STATE: v_id, loc, event, e_time — CSV column is "time" (CPN IDE contract)
-    lines = [
-        f"{m['v_id']},{m['loc']},{m['event']},{m['e_time']}"
-        for m in metrics
-    ]
-    write_list_to_file(filename, "vehicle_id,location,event,time", lines)
-
-
-def write_metric_client_served_to_file(filename: str, metrics: List[Dict]):
-    # METRIC_SERVED_CLIENT: v_id, c_id, cap, overflow, done, s_time — CSV uses cap + served_time
-    lines = [
-        f"{m['v_id']},{m['c_id']},{m['cap']},{m['overflow']},{m['done']},{m['s_time']}"
-        for m in metrics
-    ]
-    write_list_to_file(filename, "vehicle_id,client_id,cap,overflow,done,served_time", lines)
-
-
-def write_metric_client_requests_to_file(filename: str, metrics: List[Dict]):
-    # metric_client_request = {c_id:STRING, r_time:TIME, overflow:BOOL}
-    lines = [
-        f"{m['c_id']},{m['r_time']},{m['overflow']}"
-        for m in metrics
-    ]
-    write_list_to_file(filename, "client_id,request_time,overflow", lines)
-
-
 def write_route_update_group_to_file(filename: str, rug: List):
     # This might be more complex, but let's assume rug is a list of something that can be stringified
     lines = [str(x) for x in rug]
@@ -362,7 +303,7 @@ def parse_route_line(line: str):
 
 
 # ================================================================
-# METRIC FILE WRITERS (DRIVE POINTS, UNLOADS, CLIENTS, VEHICLES)
+# VEHICLE ROUTE FILE I/O
 # ================================================================
 
 def write_vehicle_routes_to_file(filename: str, vrs: List):

@@ -167,32 +167,24 @@ def _accept_config() -> NetConfig:
 def test_dynamic_accept_refill(tmp_path):
     sim_user = importlib.import_module("swmdcvrptw.sim_user")
     with restore_sim_paths(sim_user):
-        ocel_path, live, projected = run_sim_pipeline(
+        ocel_path, projected = run_sim_pipeline(
             sim_user,
             tmp_path,
             seed=0,
             config=_accept_config(),
         )
-        n_live = normalize_metric_bundle(live)
-        n_proj = normalize_metric_bundle(projected)
-        n_gold = normalize_metric_bundle(GOLDEN)
-        # live flush must match the locked accept golden
-        assert n_live == n_gold
-        # OCEL projection must reproduce the same MetricBundle
-        assert n_proj == n_gold
-        # live and projected must agree
-        assert n_live == n_proj
+        assert normalize_metric_bundle(projected) == normalize_metric_bundle(GOLDEN)
 
-        served_counts = Counter(row["c_id"] for row in live["client_served"])
+        served_counts = Counter(row["c_id"] for row in projected["client_served"])
         # planned trip-1 serve plus dynamic re-insert on trip 2
         assert served_counts["c1"] >= 2
         # dynamic insert appears as c2 → c1 on trip 2
         assert any(
             r["s_loc"] == "c2" and r["e_loc"] == "c1" and r["drive_distance"] == 10
-            for r in live["drive_routes"]
+            for r in projected["drive_routes"]
         )
         # week still ends at depot
-        assert max(r["e_time"] for r in live["drive_routes"] if r["e_loc"] == "depot") == 2240
+        assert max(r["e_time"] for r in projected["drive_routes"] if r["e_loc"] == "depot") == 2240
 
         ocel = pm4py.read_ocel2(str(ocel_path))
         acts = ocel.events["ocel:activity"].value_counts()

@@ -152,34 +152,26 @@ def _failure_config(*, dynamic_retry_enabled: bool) -> NetConfig:
     )
 
 
-def _assert_failure_golden(live, projected):
-    n_live = normalize_metric_bundle(live)
-    n_proj = normalize_metric_bundle(projected)
-    n_gold = normalize_metric_bundle(GOLDEN_FAILURE)
-    # live flush must match the locked failure golden
-    assert n_live == n_gold
-    # OCEL projection must reproduce the same MetricBundle
-    assert n_proj == n_gold
-    # live and projected must agree
-    assert n_live == n_proj
+def _assert_failure_golden(projected):
+    assert normalize_metric_bundle(projected) == normalize_metric_bundle(GOLDEN_FAILURE)
     # no dynamic second serve of c1
-    assert sum(1 for r in live["client_served"] if r["c_id"] == "c1") == 1
+    assert sum(1 for r in projected["client_served"] if r["c_id"] == "c1") == 1
     # no c2 → c1 insert edge on trip 2
-    assert not any(r["s_loc"] == "c2" and r["e_loc"] == "c1" for r in live["drive_routes"])
+    assert not any(r["s_loc"] == "c2" and r["e_loc"] == "c1" for r in projected["drive_routes"])
     # week still ends at depot
-    assert max(r["e_time"] for r in live["drive_routes"] if r["e_loc"] == "depot") == 2240
+    assert max(r["e_time"] for r in projected["drive_routes"] if r["e_loc"] == "depot") == 2240
 
 
 def test_dynamic_unable_to_handle_metrics(tmp_path):
     sim_user = importlib.import_module("swmdcvrptw.sim_user")
     with restore_sim_paths(sim_user):
-        ocel_path, live, projected = run_sim_pipeline(
+        ocel_path, projected = run_sim_pipeline(
             sim_user,
             tmp_path,
             seed=0,
             config=_failure_config(dynamic_retry_enabled=False),
         )
-        _assert_failure_golden(live, projected)
+        _assert_failure_golden(projected)
 
         ocel = pm4py.read_ocel2(str(ocel_path))
         acts = ocel.events["ocel:activity"].value_counts()
@@ -194,13 +186,13 @@ def test_dynamic_unable_to_handle_metrics(tmp_path):
 def test_dynamic_attempts_exceeded_skip(tmp_path):
     sim_user = importlib.import_module("swmdcvrptw.sim_user")
     with restore_sim_paths(sim_user):
-        ocel_path, live, projected = run_sim_pipeline(
+        ocel_path, projected = run_sim_pipeline(
             sim_user,
             tmp_path,
             seed=0,
             config=_failure_config(dynamic_retry_enabled=True),
         )
-        _assert_failure_golden(live, projected)
+        _assert_failure_golden(projected)
 
         ocel = pm4py.read_ocel2(str(ocel_path))
         acts = ocel.events["ocel:activity"].value_counts()

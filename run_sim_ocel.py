@@ -3,8 +3,9 @@
 Builds the same net as the Streamlit visualizer via ``build_net(sim_user, config)``,
 runs ``simulate_cpn_to_ocel`` until deadlock, and writes an OCEL2 file.
 
-Side effects: the full run still executes batch I/O and ``WriteMetrics`` CSV
-flush (same as Streamlit through horizon end). Metric places are unchanged.
+Side effects: the full run still executes batch I/O and ``CompleteHorizon``
+(same as Streamlit through horizon end). Metrics are projected afterward via
+``project_all_metrics`` on the written OCEL (tests / ``metric/all.py``).
 
 Usage::
 

@@ -117,39 +117,31 @@ def test_on_demand_unload_dynamic_disabled(tmp_path):
     # dynamic must stay off so Measure/Accept cannot rewrite the fixed batch route
     assert sim_user.dynamic_enabled is False
     with restore_sim_paths(sim_user):
-        _ocel_path, live, projected = run_sim_pipeline(
+        _ocel_path, projected = run_sim_pipeline(
             sim_user,
             tmp_path,
             seed=0,
             config=_on_demand_unload_config(),
         )
-        n_live = normalize_metric_bundle(live)
-        n_proj = normalize_metric_bundle(projected)
-        n_gold = normalize_metric_bundle(GOLDEN)
-        # live flush must match the locked golden for this scenario
-        assert n_live == n_gold
-        # OCEL domain projection must reproduce the same MetricBundle
-        assert n_proj == n_gold
-        # live and projected must agree with each other
-        assert n_live == n_proj
+        assert normalize_metric_bundle(projected) == normalize_metric_bundle(GOLDEN)
 
         # capacity overflow on first c2 visit: partial serve then unload
-        partial = [r for r in live["client_served"] if r["c_id"] == "c2" and r["done"] is False]
+        partial = [r for r in projected["client_served"] if r["c_id"] == "c2" and r["done"] is False]
         assert len(partial) == 1
         assert partial[0]["cap"] == 50
         # leftover after unload is completed on the second c2 stop
-        done_c2 = [r for r in live["client_served"] if r["c_id"] == "c2" and r["done"] is True]
+        done_c2 = [r for r in projected["client_served"] if r["c_id"] == "c2" and r["done"] is True]
         assert len(done_c2) == 1
         assert done_c2[0]["cap"] == 50
         # Serve-inserted mid-route unload appears as c2 → unload before returning to c2
         assert any(
             r["s_loc"] == "c2" and r["e_loc"] == "unload" and r["s_time"] == 560
-            for r in live["drive_routes"]
+            for r in projected["drive_routes"]
         )
         assert any(
             r["s_loc"] == "unload" and r["e_loc"] == "c2"
-            for r in live["drive_routes"]
+            for r in projected["drive_routes"]
         )
         # first unload dumps the full mid-route load (150); second dumps leftover (50)
-        caps = sorted(r["cap"] for r in live["vehicle_unloads"])
+        caps = sorted(r["cap"] for r in projected["vehicle_unloads"])
         assert caps == [50, 150]

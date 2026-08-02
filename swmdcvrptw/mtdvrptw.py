@@ -44,11 +44,6 @@ from swmdcvrptw.sim_user import (
     client_cap_overflow,
     find_client_state,
     find_route,
-    output_path_metric_client_served,
-    output_path_metric_client_states,
-    output_path_metric_drive_routes,
-    output_path_metric_vehicle_states,
-    output_path_metric_vehicle_unloads,
     parse_client_line,
     parse_client_state_timed_ms,
     parse_partition_timed_ms,
@@ -280,18 +275,8 @@ def build_net(user_code, config: NetConfig):
     colset DYNAMIC_REQUEST_RESULT = record ignored_requests: DYNAMIC_CLIENT_REQUESTS * route_updates: ROUTE_UPDATE_GROUPS;
     colset ROUTE_UPDATE_RESULT = product VEHICLE_ROUTES * DYNAMIC_CLIENT_REQUESTS;
     colset PARTITION = time timed;
-    colset METRIC_DRIVE_POINTS = record v_id: VEHICLE_ID * s_loc: STRING * e_loc: STRING * s_time: TIME * e_time: TIME * drive_time: TIME * drive_distance: INT;
-    colset METRIC_DRIVE_ROUTE = list METRIC_DRIVE_POINTS;
-    colset METRIC_VEHICLE_UNLOAD = record v_id: VEHICLE_ID * dist_trvl: INT * u_time: TIME * cap: VEHICLE_CAPACITY;
-    colset METRIC_VEHICLE_UNLOADS = list METRIC_VEHICLE_UNLOAD;
     colset METRIC_CLIENT_REQUEST = record c_id: CLIENT * r_time: TIME * overflow: BOOL;
     colset METRIC_CLIENT_REQUESTS = list METRIC_CLIENT_REQUEST;
-    colset METRIC_SERVED_CLIENT = record v_id: VEHICLE_ID * c_id: CLIENT * cap: CLIENT_CAPACITY * overflow: BOOL * done: BOOL * s_time: TIME;
-    colset METRIC_SERVED_CLIENTS = list METRIC_SERVED_CLIENT;
-    colset METRIC_CLIENT_STATE = record c_id: CLIENT * s_time: TIME * cap: INTINF * full: BOOL * overflow: BOOL;
-    colset METRIC_CLIENT_STATES = list METRIC_CLIENT_STATE;
-    colset METRIC_VEHICLE_STATE = record v_id: VEHICLE_ID * loc: STRING * event: STRING * e_time: TIME;
-    colset METRIC_VEHICLE_STATES = list METRIC_VEHICLE_STATE;
     """
     parser = ColorSetParser()
 
@@ -352,28 +337,10 @@ def build_net(user_code, config: NetConfig):
     place_objs['main.PendingVehicleRoute'] = Place('main.PendingVehicleRoute', colorsets['VEHICLE_ROUTE'])
     cpn.add_place(place_objs['main.PendingVehicleRoute'])
     # Metric collectors: one list token each (CurrentRoutes pattern).
-    place_objs['metrics.DriveRoute'] = Place('metrics.DriveRoute', colorsets['METRIC_DRIVE_ROUTE'])
-    cpn.add_place(place_objs['metrics.DriveRoute'])
-    place_objs['metrics.VehicleUnloads'] = Place(
-        'metrics.VehicleUnloads', colorsets['METRIC_VEHICLE_UNLOADS']
-    )
-    cpn.add_place(place_objs['metrics.VehicleUnloads'])
-    place_objs['metrics.ClientStates'] = Place('metrics.ClientStates', colorsets['METRIC_CLIENT_STATES'])
-    cpn.add_place(place_objs['metrics.ClientStates'])
-    place_objs['metrics.VehicleStates'] = Place(
-        'metrics.VehicleStates', colorsets['METRIC_VEHICLE_STATES']
-    )
-    cpn.add_place(place_objs['metrics.VehicleStates'])
-    place_objs['metrics.ClientServed'] = Place('metrics.ClientServed', colorsets['METRIC_SERVED_CLIENTS'])
-    cpn.add_place(place_objs['metrics.ClientServed'])
     place_objs['metrics.ClientRequestSensor'] = Place(
         'metrics.ClientRequestSensor', colorsets['METRIC_CLIENT_REQUESTS']
     )
     cpn.add_place(place_objs['metrics.ClientRequestSensor'])
-    place_objs['metrics.ClientRequest'] = Place(
-        'metrics.ClientRequest', colorsets['METRIC_CLIENT_REQUESTS']
-    )
-    cpn.add_place(place_objs['metrics.ClientRequest'])
     place_objs['metrics.HandledDynamicRequests'] = Place(
         'metrics.HandledDynamicRequests', colorsets['METRIC_CLIENT_REQUESTS']
     )
@@ -398,8 +365,6 @@ def build_net(user_code, config: NetConfig):
     cpn.add_place(place_objs['execute_route.Depot'])
     place_objs['execute_route.Waiting'] = Place('execute_route.Waiting', colorsets['VEHICLE_ROUTE'])
     cpn.add_place(place_objs['execute_route.Waiting'])
-    place_objs['execute_route.Metric_VR'] = Place('execute_route.Metric_VR', colorsets['VEHICLE_ROUTE'])
-    cpn.add_place(place_objs['execute_route.Metric_VR'])
     place_objs['execute_route.Metric_SC'] = Place('execute_route.Metric_SC', colorsets['SERVED_CLIENT'])
     cpn.add_place(place_objs['execute_route.Metric_SC'])
     place_objs['dynamic_algorithm.RouteUpdateGroup'] = Place('dynamic_algorithm.RouteUpdateGroup',
@@ -446,22 +411,11 @@ def build_net(user_code, config: NetConfig):
     def action_set_state(inp, out):
         c_st = inp.c_st
         c_sts = inp.c_sts
-        new_client_states, updated_state = update_client_states(c_st, c_sts)
-        is_full = updated_state["cap"] >= client_cap_full
-        is_overflow = updated_state["cap"] >= client_cap_overflow
-
-        metric = {
-            "c_id": updated_state["id"],
-            "s_time": global_marking.time,
-            "cap": updated_state["cap"],
-            "full": is_full,
-            "overflow": is_overflow,
-        }
-        out.m_cstate = list(inp.m_cstate) + [metric]
+        new_client_states, _updated_state = update_client_states(c_st, c_sts)
         out.cs_new = new_client_states
 
     trans_objs['main.SetState'] = Transition(name='main.SetState', guard=None,
-                                             variables=['c_st', 'c_sts', 'm_cstate'],
+                                             variables=['c_st', 'c_sts'],
                                              action=action_set_state,
                                              priority=P_HIGH_2,
                                              transition_delay=0)
@@ -555,15 +509,6 @@ def build_net(user_code, config: NetConfig):
         c_sts = inp.c_sts
         vehicle, clients, ver = vehicle_route_product_parts(r)
 
-        # metric: finished_drive
-        new_metric = {
-            "v_id": vehicle["id"],
-            "loc": vehicle["loc"]["id"],
-            "event": "finished_drive",
-            "e_time": global_marking.time,
-        }
-        out.m_vstate = list(inp.m_vstate) + [new_metric]
-
         # current client/location id
         c = vehicle["loc"]["id"]
 
@@ -641,7 +586,7 @@ def build_net(user_code, config: NetConfig):
 
     trans_objs['execute_route.Serve'] = Transition(name='execute_route.Serve',
                                                    guard='r["_$1"]["loc"]["id"] not in ("depot", "unload")',
-                                                   variables=['r', 'c_sts', 'vrs', 'm_vstate'],
+                                                   variables=['r', 'c_sts', 'vrs'],
                                                    action=action_serve,
                                                    priority=P_NORMAL,
                                                    transition_delay=0)
@@ -684,15 +629,6 @@ def build_net(user_code, config: NetConfig):
         vrs = inp.vrs
         vehicle, clients, _ver = vehicle_route_product_parts(r)
 
-        # metric: finished_drive
-        new_metric = {
-            "v_id": vehicle["id"],
-            "loc": vehicle["loc"]["id"],
-            "event": "finished_drive",
-            "e_time": global_marking.time,
-        }
-        out.m_vstate = list(inp.m_vstate) + [new_metric]
-
         if (len(clients) == 0) and (vehicle["cap"] == vehicle_cap_max):
             new_vrs = current_routes_remove(vrs, vehicle["id"])
             out.vrs1 = new_vrs
@@ -705,7 +641,7 @@ def build_net(user_code, config: NetConfig):
 
     trans_objs['execute_route.Park'] = Transition(name='execute_route.Park',
                                                   guard='r["_$1"]["loc"]["id"] == "depot"',
-                                                  variables=['r', 'vrs', 'm_vstate'],
+                                                  variables=['r', 'vrs'],
                                                   action=action_park,
                                                   priority=P_NORMAL,
                                                   transition_delay=0)
@@ -718,15 +654,6 @@ def build_net(user_code, config: NetConfig):
 
         cur_vr = current_routes_find(vrs, vehicle["id"])
         _vs_ignored, clients, ver = vehicle_route_product_parts(cur_vr)
-
-        # metric: finished_wait
-        new_metric = {
-            "v_id": vehicle["id"],
-            "loc": vehicle["loc"]["id"],
-            "event": "finished_wait",
-            "e_time": global_marking.time,
-        }
-        m_vstate = list(inp.m_vstate) + [new_metric]
 
         curLoc = vehicle["loc"]
         nextLoc = clients[0]
@@ -742,27 +669,15 @@ def build_net(user_code, config: NetConfig):
         }
 
         drive_delay = route["e_time"]
-        arrival_time = global_marking.time + drive_delay
         new_r = vehicle_route_product_token(new_vehicle, remaining_clients, ver)
         new_vrs = current_routes_upsert(vrs, new_r)
 
-        new_metric_drive = {
-            "v_id": vehicle["id"],
-            "s_loc": curLoc["id"],
-            "e_loc": nextLoc["id"],
-            "s_time": global_marking.time,
-            "e_time": arrival_time,
-            "drive_time": route["e_time"],
-            "drive_distance": route["e_dist"],
-        }
-        out.m_vstate = m_vstate
-        out.m_drive = list(inp.m_drive) + [new_metric_drive]
         out.vrs1 = new_vrs
         out.r1 = new_r
         out.t = drive_delay
 
     trans_objs['execute_route.Drive'] = Transition(name='execute_route.Drive', guard=None,
-                                                   variables=['r', 'vrs', 'rts', 'm_vstate', 'm_drive'],
+                                                   variables=['r', 'vrs', 'rts'],
                                                    action=action_drive,
                                                    priority=P_NORMAL,
                                                    transition_delay=0)
@@ -770,15 +685,6 @@ def build_net(user_code, config: NetConfig):
     def action_unload(inp, out):
         r = inp.r
         vehicle, clients, ver = vehicle_route_product_parts(r)
-
-        # metric: finished_drive
-        new_metric = {
-            "v_id": vehicle["id"],
-            "loc": vehicle["loc"]["id"],
-            "event": "finished_drive",
-            "e_time": global_marking.time,
-        }
-        out.m_vstate = list(inp.m_vstate) + [new_metric]
 
         new_r = vehicle_route_product_token(
             {
@@ -797,82 +703,35 @@ def build_net(user_code, config: NetConfig):
 
     trans_objs['execute_route.Unload'] = Transition(name='execute_route.Unload',
                                                     guard='r["_$1"]["loc"]["id"] == "unload"',
-                                                    variables=['r', 'vrs', 'm_vstate'],
+                                                    variables=['r', 'vrs'],
                                                     action=action_unload,
                                                     priority=P_NORMAL,
                                                     transition_delay=0)
     cpn.add_transition(trans_objs['execute_route.Unload'])
-    def action_save_vehicle_unload(inp, out):
-        r = inp.r
-        vehicle, _clients_ignored, _ver_ignored = vehicle_route_product_parts(r)
-
-        metric = {
-            "v_id": vehicle["id"],
-            "dist_trvl": vehicle["dist_trvl"],
-            "u_time": global_marking.time,
-            "cap": vehicle_cap_max - vehicle["cap"],
-        }
-        out.m_unload = list(inp.m_unload) + [metric]
-
-    trans_objs['execute_route.SaveVehicleUnload'] = Transition(name='execute_route.SaveVehicleUnload', guard=None,
-                                                              variables=['r', 'm_unload'],
-                                                              action=action_save_vehicle_unload,
-                                                              priority=P_LOW,
-                                                              transition_delay=0)
-    cpn.add_transition(trans_objs['execute_route.SaveVehicleUnload'])
-
-    def action_save_client_served(inp, out):
-        served_client = inp.served_client
-        metric = {
-            "v_id": served_client["v_id"],
-            "c_id": served_client["c_id"],
-            "cap": served_client["cap"],
-            "overflow": served_client["overflow"],
-            "done": served_client["done"],
-            "s_time": global_marking.time,
-        }
-        out.m_served = list(inp.m_served) + [metric]
-
-    trans_objs['execute_route.SaveClientServed'] = Transition(name='execute_route.SaveClientServed', guard=None,
-                                                              variables=['served_client', 'm_served'],
-                                                              action=action_save_client_served,
-                                                              priority=P_LOW,
-                                                              transition_delay=0)
-    cpn.add_transition(trans_objs['execute_route.SaveClientServed'])
+    trans_objs['execute_route.DropServedClient'] = Transition(
+        name='execute_route.DropServedClient',
+        guard=None,
+        variables=['served_client'],
+        action=None,
+        priority=P_LOW,
+        transition_delay=0,
+    )
+    cpn.add_transition(trans_objs['execute_route.DropServedClient'])
     def action_wait_at_unload(inp, out):
-        # metric: unload
-        vehicle, _, _ = vehicle_route_product_parts(inp.r)
-        new_metric = {
-            "v_id": vehicle["id"],
-            "loc": vehicle["loc"]["id"],
-            "event": "unload",
-            "e_time": global_marking.time,
-        }
-        out.m_vstate = list(inp.m_vstate) + [new_metric]
         out.t = wait_delay_at_location(inp.r)
 
     trans_objs['execute_route.WaitAtUnload'] = Transition(
-        name='execute_route.WaitAtUnload', guard=None, variables=['r', 'm_vstate'],
+        name='execute_route.WaitAtUnload', guard=None, variables=['r'],
         action=action_wait_at_unload,
         priority=P_NORMAL,
         transition_delay=0,
     )
     cpn.add_transition(trans_objs['execute_route.WaitAtUnload'])
     def action_wait_at_client(inp, out):
-        vehicle, _, _ = vehicle_route_product_parts(inp.r)
-
-        new_metric = {
-            "v_id": vehicle["id"],
-            "loc": vehicle["loc"]["id"],
-            "event": "serve",
-            "e_time": global_marking.time,
-        }
-        out.m_vstate = list(inp.m_vstate) + [new_metric]
-
         out.t = wait_delay_at_location(inp.r)
 
     trans_objs['execute_route.WaitAtClient'] = Transition(name='execute_route.WaitAtClient', guard=None,
-                                                          variables=['r', 'm_vstate'],
+                                                          variables=['r'],
                                                           action=action_wait_at_client,
                                                           priority=P_NORMAL,
                                                           transition_delay=0)
@@ -1041,20 +900,10 @@ def build_net(user_code, config: NetConfig):
         return max(0, delay_at_location(route, now) - now)
 
     def action_wait_at_depot(inp, out):
-        vehicle, _, _ = vehicle_route_product_parts(inp.r)
-
-        new_metric = {
-            "v_id": vehicle["id"],
-            "loc": vehicle["loc"]["id"],
-            "event": "depot",
-            "e_time": global_marking.time,
-        }
-        out.m_vstate = list(inp.m_vstate) + [new_metric]
-
         out.t = wait_delay_at_location(inp.r)
 
     trans_objs['execute_route.WaitAtDepot'] = Transition(name='execute_route.WaitAtDepot', guard=None,
-                                                         variables=['r', 'm_vstate'],
+                                                         variables=['r'],
                                                          action=action_wait_at_depot,
                                                          priority=P_NORMAL,
                                                          transition_delay=0)
@@ -1078,45 +927,15 @@ def build_net(user_code, config: NetConfig):
     trans_objs['scheduler.Disable'] = Transition(name='scheduler.Disable', guard=None, variables=['tok', 'i'],
                                                  action=None, transition_delay=0)
     cpn.add_transition(trans_objs['scheduler.Disable'])
-    def action_scheduler_write_metrics(inp, out):
-        from pathlib import Path
-
-        from metric.bundle import bundle_from_collectors, stash_last_metric_flush, write_metric_bundle
-
-        bundle = bundle_from_collectors(
-            m_drive=inp.m_drive,
-            m_unload=inp.m_unload,
-            m_cstate=inp.m_cstate,
-            m_vstate=inp.m_vstate,
-            m_served=inp.m_served,
-        )
-        write_metric_bundle(
-            bundle,
-            Path(output_path_metric_drive_routes()).parent,
-        )
-        # Action globals are rebound to EvaluationContext.env.
-        stash_last_metric_flush(globals(), bundle)
-
-        out.m_drive = []
-        out.m_unload = []
-        out.m_cstate = []
-        out.m_vstate = []
-        out.m_served = []
-        out.m_sensor = []
-        out.m_req = []
-
-    trans_objs['scheduler.WriteMetrics'] = Transition(
-        name='scheduler.WriteMetrics',
+    trans_objs['scheduler.CompleteHorizon'] = Transition(
+        name='scheduler.CompleteHorizon',
         guard=None,
-        variables=[
-            'tok', 'm_drive', 'm_unload', 'm_cstate', 'm_vstate',
-            'm_served', 'm_sensor', 'm_req',
-        ],
-        action=action_scheduler_write_metrics,
+        variables=['tok'],
+        action=None,
         priority=P_NORMAL,
         transition_delay=0,
     )
-    cpn.add_transition(trans_objs['scheduler.WriteMetrics'])
+    cpn.add_transition(trans_objs['scheduler.CompleteHorizon'])
     cpn.add_arc(
         Arc(source=place_objs['main.AvailableVehicles'], target=trans_objs['main.AddVehicle'], expression='v_ids'))
     cpn.add_arc(
@@ -1134,9 +953,7 @@ def build_net(user_code, config: NetConfig):
     cpn.add_arc(Arc(source=trans_objs['main.AddClient'], target=place_objs['main.SensorScheduler'], expression='c'))
     cpn.add_arc(Arc(source=place_objs['main.ClientStates'], target=trans_objs['main.SetState'], expression='c_sts'))
     cpn.add_arc(Arc(source=place_objs['main.ClientStateUpdate'], target=trans_objs['main.SetState'], expression='c_st'))
-    cpn.add_arc(Arc(source=place_objs['metrics.ClientStates'], target=trans_objs['main.SetState'], expression='m_cstate'))
     cpn.add_arc(Arc(source=trans_objs['main.SetState'], target=place_objs['main.ClientStates'], expression='[cs_new]'))
-    cpn.add_arc(Arc(source=trans_objs['main.SetState'], target=place_objs['metrics.ClientStates'], expression='[m_cstate]'))
     cpn.add_arc(Arc(source=place_objs['main.ClientRequest'], target=trans_objs['main.MergeRequests'], expression='cr1'))
     cpn.add_arc(Arc(source=place_objs['main.ClientRequest'], target=trans_objs['main.MergeRequests'], expression='cr'))
     cpn.add_arc(Arc(source=trans_objs['main.MergeRequests'], target=place_objs['main.ClientRequest'], expression='cr2'))
@@ -1191,16 +1008,12 @@ def build_net(user_code, config: NetConfig):
         Arc(source=place_objs['main.ClientStates'], target=trans_objs['execute_route.Serve'], expression='c_sts'))
     cpn.add_arc(
         Arc(source=place_objs['main.CurrentRoutes'], target=trans_objs['execute_route.Serve'], expression='vrs'))
-    cpn.add_arc(Arc(source=place_objs['metrics.VehicleStates'], target=trans_objs['execute_route.Serve'],
-                    expression='m_vstate'))
     cpn.add_arc(
         Arc(source=trans_objs['execute_route.Serve'], target=place_objs['execute_route.Serving'], expression='r1@+t'))
     cpn.add_arc(
         Arc(source=trans_objs['execute_route.Serve'], target=place_objs['main.ClientStates'], expression='[c_sts]'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.Serve'], target=place_objs['main.CurrentRoutes'],
                     expression='[vrs1]'))
-    cpn.add_arc(Arc(source=trans_objs['execute_route.Serve'], target=place_objs['metrics.VehicleStates'],
-                    expression='[m_vstate]'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.Serve'], target=place_objs['execute_route.ServedClient'],
                     expression='served_client["c_id"]'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.Serve'], target=place_objs['execute_route.Metric_SC'],
@@ -1232,86 +1045,47 @@ def build_net(user_code, config: NetConfig):
     )
     cpn.add_arc(Arc(source=place_objs['execute_route.Unloading'], target=trans_objs['execute_route.WaitAtUnload'],
                     expression='r'))
-    cpn.add_arc(Arc(source=place_objs['metrics.VehicleStates'], target=trans_objs['execute_route.WaitAtUnload'],
-                    expression='m_vstate'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.WaitAtUnload'], target=place_objs['execute_route.Waiting'],
                     expression='r@+t'))
-    cpn.add_arc(Arc(source=trans_objs['execute_route.WaitAtUnload'], target=place_objs['metrics.VehicleStates'],
-                    expression='[m_vstate]'))
     cpn.add_arc(
         Arc(source=place_objs['execute_route.Driving'], target=trans_objs['execute_route.Park'], expression='r'))
     cpn.add_arc(Arc(source=place_objs['main.CurrentRoutes'], target=trans_objs['execute_route.Park'], expression='vrs'))
-    cpn.add_arc(Arc(source=place_objs['metrics.VehicleStates'], target=trans_objs['execute_route.Park'],
-                    expression='m_vstate'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.Park'], target=place_objs['execute_route.FinishedRoute'],
                     expression='free_vehicle_states'))
     cpn.add_arc(
         Arc(source=trans_objs['execute_route.Park'], target=place_objs['execute_route.Depot'], expression='vrs2'))
     cpn.add_arc(
         Arc(source=trans_objs['execute_route.Park'], target=place_objs['main.CurrentRoutes'], expression='[vrs1]'))
-    cpn.add_arc(Arc(source=trans_objs['execute_route.Park'], target=place_objs['metrics.VehicleStates'],
-                    expression='[m_vstate]'))
     cpn.add_arc(
         Arc(source=place_objs['execute_route.Waiting'], target=trans_objs['execute_route.Drive'], expression='r'))
     cpn.add_arc(Arc(source=place_objs['main.Map'], target=trans_objs['execute_route.Drive'], expression='rts'))
     cpn.add_arc(
         Arc(source=place_objs['main.CurrentRoutes'], target=trans_objs['execute_route.Drive'], expression='vrs'))
-    cpn.add_arc(Arc(source=place_objs['metrics.VehicleStates'], target=trans_objs['execute_route.Drive'],
-                    expression='m_vstate'))
-    cpn.add_arc(Arc(source=place_objs['metrics.DriveRoute'], target=trans_objs['execute_route.Drive'],
-                    expression='m_drive'))
     cpn.add_arc(
         Arc(source=trans_objs['execute_route.Drive'], target=place_objs['execute_route.Driving'], expression='r1@+t'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.Drive'], target=place_objs['main.Map'], expression='rts'))
     # Fix Drive to deposit empty list tokens correctly when vrs1 is [].
     cpn.add_arc(
         Arc(source=trans_objs['execute_route.Drive'], target=place_objs['main.CurrentRoutes'], expression='[vrs1]'))
-    cpn.add_arc(Arc(source=trans_objs['execute_route.Drive'], target=place_objs['metrics.VehicleStates'],
-                    expression='[m_vstate]'))
-    cpn.add_arc(Arc(source=trans_objs['execute_route.Drive'], target=place_objs['metrics.DriveRoute'],
-                    expression='[m_drive]'))
     cpn.add_arc(
         Arc(source=place_objs['execute_route.Driving'], target=trans_objs['execute_route.Unload'], expression='r'))
     cpn.add_arc(
         Arc(source=place_objs['main.CurrentRoutes'], target=trans_objs['execute_route.Unload'], expression='vrs'))
-    cpn.add_arc(Arc(source=place_objs['metrics.VehicleStates'], target=trans_objs['execute_route.Unload'],
-                    expression='m_vstate'))
     cpn.add_arc(
         Arc(source=trans_objs['execute_route.Unload'], target=place_objs['execute_route.Unloading'],
             expression='r1@+t'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.Unload'], target=place_objs['main.CurrentRoutes'],
                     expression='[vrs1]'))
-    cpn.add_arc(Arc(source=trans_objs['execute_route.Unload'], target=place_objs['metrics.VehicleStates'],
-                    expression='[m_vstate]'))
-    cpn.add_arc(
-        Arc(source=trans_objs['execute_route.Unload'], target=place_objs['execute_route.Metric_VR'], expression='r'))
-    cpn.add_arc(Arc(source=place_objs['execute_route.Metric_VR'], target=trans_objs['execute_route.SaveVehicleUnload'], expression='r'))
-    cpn.add_arc(Arc(source=place_objs['metrics.VehicleUnloads'], target=trans_objs['execute_route.SaveVehicleUnload'],
-                    expression='m_unload'))
-    cpn.add_arc(Arc(source=trans_objs['execute_route.SaveVehicleUnload'], target=place_objs['metrics.VehicleUnloads'],
-                    expression='[m_unload]'))
-    cpn.add_arc(Arc(source=place_objs['execute_route.Metric_SC'], target=trans_objs['execute_route.SaveClientServed'],
+    cpn.add_arc(Arc(source=place_objs['execute_route.Metric_SC'], target=trans_objs['execute_route.DropServedClient'],
                     expression='served_client'))
-    cpn.add_arc(Arc(source=place_objs['metrics.ClientServed'], target=trans_objs['execute_route.SaveClientServed'],
-                    expression='m_served'))
-    cpn.add_arc(Arc(source=trans_objs['execute_route.SaveClientServed'], target=place_objs['metrics.ClientServed'],
-                    expression='[m_served]'))
     cpn.add_arc(
         Arc(source=place_objs['execute_route.Depot'], target=trans_objs['execute_route.WaitAtDepot'], expression='r'))
-    cpn.add_arc(Arc(source=place_objs['metrics.VehicleStates'], target=trans_objs['execute_route.WaitAtDepot'],
-                    expression='m_vstate'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.WaitAtDepot'], target=place_objs['execute_route.Waiting'],
                     expression='r@+t'))
-    cpn.add_arc(Arc(source=trans_objs['execute_route.WaitAtDepot'], target=place_objs['metrics.VehicleStates'],
-                    expression='[m_vstate]'))
     cpn.add_arc(Arc(source=place_objs['execute_route.Serving'], target=trans_objs['execute_route.WaitAtClient'],
                     expression='r'))
-    cpn.add_arc(Arc(source=place_objs['metrics.VehicleStates'], target=trans_objs['execute_route.WaitAtClient'],
-                    expression='m_vstate'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.WaitAtClient'], target=place_objs['execute_route.Waiting'],
                     expression='r@+t'))
-    cpn.add_arc(Arc(source=trans_objs['execute_route.WaitAtClient'], target=place_objs['metrics.VehicleStates'],
-                    expression='[m_vstate]'))
     cpn.add_arc(Arc(source=place_objs['main.Map'], target=trans_objs['dynamic_algorithm.DynamicRequestHandle'],
                     expression='rts'))
     cpn.add_arc(
@@ -1447,38 +1221,10 @@ def build_net(user_code, config: NetConfig):
         Arc(source=place_objs['main.DynamicRequestEnabled'], target=trans_objs['scheduler.Disable'], expression='i'))
     cpn.add_arc(
         Arc(source=place_objs['scheduler.DisableToken'], target=trans_objs['scheduler.Disable'], expression='tok'))
-    cpn.add_arc(Arc(source=place_objs['scheduler.HorizonEndToken'], target=trans_objs['scheduler.WriteMetrics'],
+    cpn.add_arc(Arc(source=place_objs['scheduler.HorizonEndToken'], target=trans_objs['scheduler.CompleteHorizon'],
                     expression='tok'))
-    cpn.add_arc(Arc(source=place_objs['metrics.DriveRoute'], target=trans_objs['scheduler.WriteMetrics'],
-                    expression='m_drive'))
-    cpn.add_arc(Arc(source=place_objs['metrics.VehicleUnloads'], target=trans_objs['scheduler.WriteMetrics'],
-                    expression='m_unload'))
-    cpn.add_arc(Arc(source=place_objs['metrics.ClientStates'], target=trans_objs['scheduler.WriteMetrics'],
-                    expression='m_cstate'))
-    cpn.add_arc(Arc(source=place_objs['metrics.VehicleStates'], target=trans_objs['scheduler.WriteMetrics'],
-                    expression='m_vstate'))
-    cpn.add_arc(Arc(source=place_objs['metrics.ClientServed'], target=trans_objs['scheduler.WriteMetrics'],
-                    expression='m_served'))
-    cpn.add_arc(Arc(source=place_objs['metrics.ClientRequestSensor'], target=trans_objs['scheduler.WriteMetrics'],
-                    expression='m_sensor'))
-    cpn.add_arc(Arc(source=place_objs['metrics.ClientRequest'], target=trans_objs['scheduler.WriteMetrics'],
-                    expression='m_req'))
-    cpn.add_arc(Arc(source=trans_objs['scheduler.WriteMetrics'], target=place_objs['scheduler.HorizonCompleted'],
+    cpn.add_arc(Arc(source=trans_objs['scheduler.CompleteHorizon'], target=place_objs['scheduler.HorizonCompleted'],
                     expression='tok'))
-    cpn.add_arc(Arc(source=trans_objs['scheduler.WriteMetrics'], target=place_objs['metrics.DriveRoute'],
-                    expression='[m_drive]'))
-    cpn.add_arc(Arc(source=trans_objs['scheduler.WriteMetrics'], target=place_objs['metrics.VehicleUnloads'],
-                    expression='[m_unload]'))
-    cpn.add_arc(Arc(source=trans_objs['scheduler.WriteMetrics'], target=place_objs['metrics.ClientStates'],
-                    expression='[m_cstate]'))
-    cpn.add_arc(Arc(source=trans_objs['scheduler.WriteMetrics'], target=place_objs['metrics.VehicleStates'],
-                    expression='[m_vstate]'))
-    cpn.add_arc(Arc(source=trans_objs['scheduler.WriteMetrics'], target=place_objs['metrics.ClientServed'],
-                    expression='[m_served]'))
-    cpn.add_arc(Arc(source=trans_objs['scheduler.WriteMetrics'], target=place_objs['metrics.ClientRequestSensor'],
-                    expression='[m_sensor]'))
-    cpn.add_arc(Arc(source=trans_objs['scheduler.WriteMetrics'], target=place_objs['metrics.ClientRequest'],
-                    expression='[m_req]'))
     # marking.set_tokens('main.FreeVehicle', []) # ['empty', '']
     # marking.set_tokens('main.ClientRequest', []) # ['empty', '']
     marking.set_tokens('main.AvailableVehicles', [[]])
@@ -1489,13 +1235,7 @@ def build_net(user_code, config: NetConfig):
     # marking.set_tokens('main.ClientStateUpdate', [''])
     marking.set_tokens('main.Map', [[]])
     marking.set_tokens('main.CurrentRoutes', [[]])
-    marking.set_tokens('metrics.DriveRoute', [[]])
-    marking.set_tokens('metrics.VehicleUnloads', [[]])
-    marking.set_tokens('metrics.ClientStates', [[]])
-    marking.set_tokens('metrics.VehicleStates', [[]])
-    marking.set_tokens('metrics.ClientServed', [[]])
     marking.set_tokens('metrics.ClientRequestSensor', [[]])
-    marking.set_tokens('metrics.ClientRequest', [[]])
     marking.set_tokens('metrics.HandledDynamicRequests', [[]])
     # marking.set_tokens('main.Route', [''])
     # marking.set_tokens('main.ModelMeta', ['', ''])

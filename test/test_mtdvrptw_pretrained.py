@@ -1,22 +1,16 @@
 """Integration: pretrained batch model completes one scheduler horizon with drive metrics."""
 
-import csv
 import importlib
+import random
 import sys
 from pathlib import Path
 
-import pytest
+from cpnpy.simulation.ocel_simu import simulate_cpn_to_ocel
+
+from metric.ocel_project import OcelIndex, project_all_metrics
+from swmdcvrptw.mtdvrptw import NetConfig, build_net
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-METRIC_DIR = PROJECT_ROOT / "simulate" / "metric"
-
-METRIC_STEMS = (
-    "metric_drive_routes",
-    "metric_vehicle_states",
-    "metric_vehicle_unloads",
-    "metric_client_states",
-    "metric_client_served",
-)
 
 
 def _load_sim_user():
@@ -27,94 +21,26 @@ def _load_sim_user():
         sys.path.pop(0)
 
 
-def _assert_metric_csvs_nonempty():
-    for stem in METRIC_STEMS:
-        path = METRIC_DIR / f"{stem}.csv"
-        assert path.is_file(), f"missing {path.name}"
-        with path.open(encoding="utf-8") as f:
-            rows = list(csv.DictReader(f))
-        assert rows, f"{path.name} has headers only"
-
-
-def _run_until_write_metrics(cpn, marking, context, prefer_write_metrics: bool):
-    from cpnpy.simulation.simu import get_enabled_transitions
-
-    class WeekDone(Exception):
-        pass
-
-    orig_fire = cpn.fire_transition
-
-    def fire(t, marking, context, binding=None):
-        result = orig_fire(t, marking, context, binding)
-        if t.name == "scheduler.WriteMetrics":
-            raise WeekDone()
-        return result
-
-    cpn.fire_transition = fire
-
-    step = 0
-    max_steps = 100000
-    with pytest.raises(WeekDone):
-        while step < max_steps:
-            while True:
-                enabled = get_enabled_transitions(cpn, marking, context)
-                if not enabled:
-                    break
-                if prefer_write_metrics:
-                    by_name = {t.name: t for t in enabled}
-                    t = by_name.get("scheduler.WriteMetrics") or enabled[0]
-                else:
-                    t = enabled[0]
-                step += 1
-                cpn.fire_transition(t, marking, context)
-            before = marking.global_clock
-            cpn.advance_global_clock(marking)
-            if marking.global_clock == before:
-                pytest.fail("deadlock before WriteMetrics")
-
-    assert marking.global_clock == 604800
+def _run_pretrained_ocel_metrics(*, seed: int = 0):
+    sim_user = _load_sim_user()
+    config = NetConfig.from_defaults()
+    cpn, marking, context = build_net(sim_user, config)
+    random.seed(seed)
+    ocel = simulate_cpn_to_ocel(cpn, marking, context)
+    metrics = project_all_metrics(OcelIndex.from_ocel(ocel))
+    return ocel, metrics
 
 
 def test_pretrained_produces_drive_metrics():
-    sim_user = _load_sim_user()
-
-    for stale in METRIC_DIR.glob("metric_*.csv"):
-        stale.unlink(missing_ok=True)
-
-    from swmdcvrptw.mtdvrptw import build_net
-    from swmdcvrptw.mtdvrptw import NetConfig
-
-    cpn, marking, context = build_net(sim_user, NetConfig.from_defaults())
-
-    _run_until_write_metrics(cpn, marking, context, prefer_write_metrics=True)
-
-    _assert_metric_csvs_nonempty()
-    drive = METRIC_DIR / "metric_drive_routes.csv"
-    with drive.open(encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
-    assert any(float(r["drive_distance"]) > 0 for r in rows)
+    ocel, metrics = _run_pretrained_ocel_metrics(seed=0)
+    assert metrics["drive_routes"]
+    assert any(r["drive_distance"] > 0 for r in metrics["drive_routes"])
+    assert "scheduler.CompleteHorizon" in set(ocel.events["ocel:activity"])
 
 
-def test_natural_enabled_order_flushes_metrics():
-    """Streamlit-style enabled[0] still reaches WriteMetrics at horizon end."""
-    sim_user = _load_sim_user()
-
-    for stale in METRIC_DIR.glob("metric_*.csv"):
-        stale.unlink(missing_ok=True)
-
-    from swmdcvrptw.mtdvrptw import build_net
-    from swmdcvrptw.mtdvrptw import NetConfig
-
-    cpn, marking, context = build_net(sim_user, NetConfig.from_defaults())
-    assert cpn.get_place_by_name("scheduler.RunStart") is not None
-    assert cpn.get_transition_by_name("scheduler.StartRun") is not None
-    assert cpn.get_place_by_name("scheduler.ThisPeriod") is None
-    assert cpn.get_transition_by_name("scheduler.ScheduleNext") is None
-
-    _run_until_write_metrics(cpn, marking, context, prefer_write_metrics=False)
-
-    _assert_metric_csvs_nonempty()
-    drive = METRIC_DIR / "metric_drive_routes.csv"
-    with drive.open(encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
-    assert any(float(r["drive_distance"]) > 0 for r in rows)
+def test_natural_enabled_order_reaches_horizon():
+    """simulate_cpn_to_ocel picks randomly among equal-priority enabled transitions."""
+    ocel, metrics = _run_pretrained_ocel_metrics(seed=0)
+    assert metrics["drive_routes"]
+    assert any(r["drive_distance"] > 0 for r in metrics["drive_routes"])
+    assert "scheduler.CompleteHorizon" in set(ocel.events["ocel:activity"])

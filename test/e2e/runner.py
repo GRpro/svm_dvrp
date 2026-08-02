@@ -53,11 +53,12 @@ def run_sim_pipeline(
     seed: int = 0,
     ocel_filename: str = "run.jsonocel",
     config: NetConfig | None = None,
-) -> Tuple[Path, MetricBundle, MetricBundle]:
-    """Apply output paths, simulate to OCEL, return (ocel_path, live, projected).
+) -> Tuple[Path, MetricBundle]:
+    """Apply output paths, simulate to OCEL, return (ocel_path, projected).
 
     When ``config`` is set, CPN inputs come from those callables (no input
     files). Otherwise inputs are loaded from ``fixture_root`` via sim_user paths.
+    Metrics come only from OCEL domain projection (no net flush).
     """
     root = Path(fixture_root).resolve()
     paths = SimulationPaths.from_root(root)
@@ -75,13 +76,10 @@ def run_sim_pipeline(
     ocel = simulate_cpn_to_ocel(cpn, marking, context)
     write_ocel2(ocel, str(ocel_path))
 
-    live = context.env.get("last_metric_flush")
-    if live is None:
-        raise AssertionError("WriteMetrics did not stash last_metric_flush on context.env")
     projected = project_all_metrics(
         OcelIndex.from_path(ocel_path),
         vehicle_cap_max=config.vehicle_cap_max,
         client_cap_full=config.client_cap_full,
         client_cap_overflow=config.client_cap_overflow,
     )
-    return ocel_path, live, projected
+    return ocel_path, projected

@@ -1,6 +1,5 @@
-"""Streamlit reruns must reuse one SimulationRuntime; metrics live on list-token places."""
+"""Streamlit reruns must reuse one SimulationRuntime; sensor places hold list tokens."""
 
-import csv
 import importlib
 import sys
 from pathlib import Path
@@ -8,16 +7,9 @@ from pathlib import Path
 import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-METRIC_DIR = PROJECT_ROOT / "simulate" / "metric"
 
 METRIC_PLACES = (
-    "metrics.DriveRoute",
-    "metrics.VehicleUnloads",
-    "metrics.ClientStates",
-    "metrics.VehicleStates",
-    "metrics.ClientServed",
     "metrics.ClientRequestSensor",
-    "metrics.ClientRequest",
     "metrics.HandledDynamicRequests",
 )
 
@@ -44,7 +36,7 @@ def test_get_or_build_runtime_reuses_runtime_and_metric_places():
 
     session = {}
     runtime1 = get_or_build_runtime_for_streamlit(sim_user, session)
-    runtime1.marking.set_tokens("metrics.DriveRoute", [[{"probe": 1}]])
+    runtime1.marking.set_tokens("metrics.ClientRequestSensor", [[{"probe": 1}]])
 
     runtime2 = get_or_build_runtime_for_streamlit(sim_user, session)
     assert runtime2 is runtime1
@@ -52,7 +44,7 @@ def test_get_or_build_runtime_reuses_runtime_and_metric_places():
     assert runtime2.cpn is runtime1.cpn
     assert runtime2.marking is runtime1.marking
     assert runtime2.context is runtime1.context
-    assert _metric_list(runtime2.marking, "metrics.DriveRoute") == [{"probe": 1}]
+    assert _metric_list(runtime2.marking, "metrics.ClientRequestSensor") == [{"probe": 1}]
     for key in (
         "metric_drive_route",
         "metric_vehicle_state",
@@ -62,19 +54,20 @@ def test_get_or_build_runtime_reuses_runtime_and_metric_places():
         assert key not in runtime2.context.env
 
 
-def test_write_metrics_keeps_rows_across_streamlit_style_rerun():
-    """Rebuild-before-WriteMetrics with session reuse must not write header-only CSVs."""
+def test_complete_horizon_across_streamlit_style_rerun():
+    """Session reuse preserves runtime through CompleteHorizon; HorizonCompleted gets a token."""
     sim_user = _load_sim_user()
-
-    for stale in METRIC_DIR.glob("metric_*.csv"):
-        stale.unlink(missing_ok=True)
 
     from cpnpy.simulation.simu import get_enabled_transitions
     from run_streamlit import get_or_build_runtime_for_streamlit
+    from swmdcvrptw.mtdvrptw import NetConfig
 
     session = {}
-    runtime = get_or_build_runtime_for_streamlit(sim_user, session)
+    config = NetConfig.from_defaults(horizon_seconds=0)
+    runtime = get_or_build_runtime_for_streamlit(sim_user, session, config=config)
     cpn, marking, context = runtime.cpn, runtime.marking, runtime.context
+
+    runtime.marking.set_tokens("metrics.ClientRequestSensor", [[{"probe": 1}]])
 
     step = 0
     max_steps = 100000
@@ -84,44 +77,30 @@ def test_write_metrics_keeps_rows_across_streamlit_style_rerun():
             before = marking.global_clock
             cpn.advance_global_clock(marking)
             if marking.global_clock == before:
-                pytest.fail("deadlock before WriteMetrics enabled")
+                pytest.fail("deadlock before CompleteHorizon enabled")
             step += 1
             continue
         by_name = {t.name: t for t in enabled}
-        if "scheduler.WriteMetrics" in by_name and _metric_list(marking, "metrics.DriveRoute"):
+        if "scheduler.CompleteHorizon" in by_name:
             break
-        t = next(
-            (x for x in enabled if x.name != "scheduler.WriteMetrics"),
-            enabled[0],
-        )
-        if t.name == "scheduler.WriteMetrics":
-            break
+        t = enabled[0]
         cpn.fire_transition(t, marking, context)
         step += 1
     else:
-        pytest.fail("max steps before WriteMetrics")
+        pytest.fail("max steps before CompleteHorizon")
 
-    drive_before = len(_metric_list(marking, "metrics.DriveRoute"))
-    assert drive_before > 0
+    assert _metric_list(marking, "metrics.ClientRequestSensor") == [{"probe": 1}]
 
-    # Streamlit script rerun: same session must reuse collectors via the runtime.
-    runtime2 = get_or_build_runtime_for_streamlit(sim_user, session)
+    runtime2 = get_or_build_runtime_for_streamlit(sim_user, session, config=config)
     assert runtime2 is runtime
     assert runtime2.context is context
     assert runtime2.marking is marking
-    assert len(_metric_list(runtime2.marking, "metrics.DriveRoute")) == drive_before
+    assert _metric_list(runtime2.marking, "metrics.ClientRequestSensor") == [{"probe": 1}]
 
-    wm = cpn.get_transition_by_name("scheduler.WriteMetrics")
-    assert cpn.is_enabled(wm, marking, context)
-    cpn.fire_transition(wm, marking, context)
-
-    drive_csv = METRIC_DIR / "metric_drive_routes.csv"
-    assert drive_csv.is_file()
-    with drive_csv.open(encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
-    assert rows, "WriteMetrics wrote headers only after Streamlit-style rerun"
-    assert len(rows) == drive_before
-    assert _metric_list(marking, "metrics.DriveRoute") == []
+    ch = cpn.get_transition_by_name("scheduler.CompleteHorizon")
+    assert cpn.is_enabled(ch, marking, context)
+    cpn.fire_transition(ch, marking, context)
+    assert marking.get_multiset("scheduler.HorizonCompleted").tokens
 
 
 def test_initial_metrics_places_are_empty_lists():
@@ -140,8 +119,7 @@ def test_reset_marking_clears_metric_places_and_time():
     sim_user = _load_sim_user()
     session = {}
     runtime = get_or_build_runtime_for_streamlit(sim_user, session)
-    runtime.marking.set_tokens("metrics.DriveRoute", [[{"probe": 1}]])
-    runtime.marking.set_tokens("metrics.VehicleStates", [[{"probe": 1}]])
+    runtime.marking.set_tokens("metrics.ClientRequestSensor", [[{"probe": 1}]])
     runtime.marking.global_clock = 12_345
     runtime.context.bind_marking(runtime.marking)
     assert runtime.context.env["global_marking"].time == 12_345
@@ -150,8 +128,7 @@ def test_reset_marking_clears_metric_places_and_time():
     runtime.context.bind_marking(runtime.marking)
     assert runtime.marking.global_clock == 0
     assert runtime.context.env["global_marking"].time == 0
-    assert _metric_list(runtime.marking, "metrics.DriveRoute") == []
-    assert _metric_list(runtime.marking, "metrics.VehicleStates") == []
+    assert _metric_list(runtime.marking, "metrics.ClientRequestSensor") == []
 
 
 def test_reset_marking_restores_week_start():
