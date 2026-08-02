@@ -5,8 +5,8 @@ the five WriteMetrics CSV families from domain objects only (ignores METRIC_*).
 
 Usage::
 
-    python sim_ocel_metrics.py --ocel simulate/ocel/week1.jsonocel
-    python sim_ocel_metrics.py --ocel simulate/ocel/week1.jsonocel --out-dir /tmp/m --period 1
+    python sim_ocel_metrics.py --ocel simulate/ocel/run.jsonocel
+    python sim_ocel_metrics.py --ocel simulate/ocel/run.jsonocel --out-dir /tmp/m
     python sim_ocel_metrics.py --fixture-root /path/to/simulate_layout
 
 Writes CSVs under ``simulate/ocel/`` by default (alongside the OCEL file) so they
@@ -15,7 +15,7 @@ do not overwrite WriteMetrics output in ``simulate/metric/``.
 Regenerate paired goldens::
 
     python run_sim_ocel.py --seed 0
-    # keep simulate/metric/metric_*_1.csv written by WriteMetrics
+    # keep simulate/metric/metric_*.csv written by WriteMetrics
 """
 
 from __future__ import annotations
@@ -39,19 +39,13 @@ def main(argv: Optional[list[str]] = None) -> int:
         "--ocel",
         type=Path,
         default=None,
-        help="Path to OCEL2 file (default: <root>/ocel/week1.jsonocel)",
+        help="Path to OCEL2 file (default: <root>/ocel/run.jsonocel)",
     )
     parser.add_argument(
         "--out-dir",
         type=Path,
         default=None,
         help="Output directory (default: <root>/ocel under fixture or simulate)",
-    )
-    parser.add_argument(
-        "--period",
-        type=int,
-        default=1,
-        help="Period index matching WriteMetrics flush (default: 1)",
     )
     parser.add_argument(
         "--fixture-root",
@@ -78,7 +72,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         if args.fixture_root is not None
         else default_paths
     )
-    ocel_path = args.ocel if args.ocel is not None else paths.ocel_dir / "week1.jsonocel"
+    ocel_path = args.ocel if args.ocel is not None else paths.ocel_dir / "run.jsonocel"
     if not ocel_path.is_file():
         print(f"error: OCEL file not found: {ocel_path}", file=sys.stderr)
         return 1
@@ -86,8 +80,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     out_dir = args.out_dir if args.out_dir is not None else paths.ocel_dir
 
     index = OcelIndex.from_path(ocel_path)
-    metrics = project_all_metrics(index, period=args.period)
-    written = write_projected_metrics(metrics, out_dir, period=args.period)
+    metrics = project_all_metrics(index)
+    written = write_projected_metrics(metrics, out_dir)
     for name, path in written.items():
         n = len(metrics[name])
         print(f"Wrote {n} {name} rows to {path}")

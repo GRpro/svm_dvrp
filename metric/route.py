@@ -5,8 +5,8 @@ import numpy as np
 from statistics import mean, median, stdev
 from collections import defaultdict
 
-def compute(path_actual=os.path.join(os.path.pardir, 'simulate', 'metric', f'metric_vehicle_states_1.csv'),
-            path_expected=os.path.join(os.path.pardir, 'simulate', 'metric', f'metric_vehicle_states_expected_1.csv')):
+def compute(path_actual=os.path.join(os.path.pardir, 'simulate', 'metric', 'metric_vehicle_states.csv'),
+            path_expected=os.path.join(os.path.pardir, 'simulate', 'metric', 'metric_vehicle_states_expected.csv')):
     # Load the data
     actual_df = pd.read_csv(path_actual)
     expected_df = pd.read_csv(path_expected)

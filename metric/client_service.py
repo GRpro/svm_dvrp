@@ -3,7 +3,7 @@ from statistics import mean, median, stdev
 import os
 
 
-def compute(path=os.path.join(os.path.pardir, 'simulate', 'metric', f'metric_client_served_1.csv')):
+def compute(path=os.path.join(os.path.pardir, 'simulate', 'metric', 'metric_client_served.csv')):
     # Load the data
     df = pd.read_csv(path)
 

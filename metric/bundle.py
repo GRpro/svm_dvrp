@@ -63,8 +63,6 @@ def _freeze(value: Any) -> Any:
 def write_metric_bundle(
     bundle: Mapping[str, Sequence[Mapping[str, Any]]],
     metric_dir: Path | str,
-    *,
-    day: int = 1,
 ) -> Dict[str, Path]:
     """Write the five CSV families via ``sim_user`` writers; return paths."""
     from swmdcvrptw.sim_user import (
@@ -78,11 +76,11 @@ def write_metric_bundle(
     metric_dir = Path(metric_dir)
     metric_dir.mkdir(parents=True, exist_ok=True)
     paths = {
-        "drive_routes": metric_dir / f"metric_drive_routes_{day}.csv",
-        "vehicle_unloads": metric_dir / f"metric_vehicle_unloads_{day}.csv",
-        "client_states": metric_dir / f"metric_client_states_{day}.csv",
-        "vehicle_states": metric_dir / f"metric_vehicle_states_{day}.csv",
-        "client_served": metric_dir / f"metric_client_served_{day}.csv",
+        "drive_routes": metric_dir / "metric_drive_routes.csv",
+        "vehicle_unloads": metric_dir / "metric_vehicle_unloads.csv",
+        "client_states": metric_dir / "metric_client_states.csv",
+        "vehicle_states": metric_dir / "metric_vehicle_states.csv",
+        "client_served": metric_dir / "metric_client_served.csv",
     }
     write_metric_drive_routes_to_file(str(paths["drive_routes"]), list(bundle.get("drive_routes", [])))
     write_metric_vehicle_unloads_to_file(

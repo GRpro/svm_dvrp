@@ -12,10 +12,10 @@ from swmdcvrptw.simulation_paths import SimulationPaths
 
 def main() -> None:
     paths = SimulationPaths.default_repo_simulate()
-    scheduled = train_and_write_batch_model(day=1)
+    scheduled = train_and_write_batch_model()
     print(
-        f"Wrote {len(scheduled)} scheduled routes to {paths.batch_routes(1)} "
-        f"and {paths.metric_vehicle_states_expected(1)}"
+        f"Wrote {len(scheduled)} scheduled routes to {paths.batch_routes()} "
+        f"and {paths.metric_vehicle_states_expected()}"
     )
 
 

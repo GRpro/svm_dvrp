@@ -18,7 +18,7 @@ from test.e2e.runner import (
     client_state,
     pairwise_map_edges,
     restore_sim_paths,
-    run_week_pipeline,
+    run_sim_pipeline,
 )
 
 _VEHICLE_CAP = 150
@@ -117,7 +117,7 @@ def test_on_demand_unload_dynamic_disabled(tmp_path):
     # dynamic must stay off so Measure/Accept cannot rewrite the fixed batch route
     assert sim_user.dynamic_enabled is False
     with restore_sim_paths(sim_user):
-        _ocel_path, live, projected = run_week_pipeline(
+        _ocel_path, live, projected = run_sim_pipeline(
             sim_user,
             tmp_path,
             seed=0,

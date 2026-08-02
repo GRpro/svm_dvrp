@@ -19,15 +19,15 @@ from metric.ocel_project import (
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-OCEL_WEEK1 = PROJECT_ROOT / "simulate" / "ocel" / "week1.jsonocel"
+OCEL_RUN = PROJECT_ROOT / "simulate" / "ocel" / "run.jsonocel"
 GOLDEN_DIR = PROJECT_ROOT / "simulate" / "metric"
 
 GOLDEN_FILES = {
-    "drive_routes": "metric_drive_routes_1.csv",
-    "vehicle_unloads": "metric_vehicle_unloads_1.csv",
-    "client_states": "metric_client_states_1.csv",
-    "vehicle_states": "metric_vehicle_states_1.csv",
-    "client_served": "metric_client_served_1.csv",
+    "drive_routes": "metric_drive_routes.csv",
+    "vehicle_unloads": "metric_vehicle_unloads.csv",
+    "client_states": "metric_client_states.csv",
+    "vehicle_states": "metric_vehicle_states.csv",
+    "client_served": "metric_client_served.csv",
 }
 
 
@@ -186,7 +186,7 @@ def _synthetic_drive_ocel():
 
 def test_synthetic_drive_and_vehicle_state_rows():
     index = OcelIndex.from_ocel(_synthetic_drive_ocel())
-    drives = project_drive_routes(index, period=1)
+    drives = project_drive_routes(index)
     assert drives == [
         {
             "v_id": "v1",
@@ -198,7 +198,7 @@ def test_synthetic_drive_and_vehicle_state_rows():
             "drive_distance": 100,
         }
     ]
-    vstates = project_vehicle_states(index, period=1)
+    vstates = project_vehicle_states(index)
     assert vstates == [
         {"v_id": "v1", "loc": "depot", "event": "finished_wait", "e_time": 1000}
     ]
@@ -220,7 +220,7 @@ def test_missing_timestamp_raises():
     ocel.relations = pd.DataFrame([])
     index = OcelIndex.from_ocel(ocel)
     with pytest.raises(OcelProjectError, match="ocel:timestamp"):
-        list(index.iter_events(period=1))
+        list(index.iter_events())
 
 
 def test_drive_without_matching_route_raises():
@@ -283,22 +283,22 @@ def test_drive_without_matching_route_raises():
     )
     index = OcelIndex.from_ocel(ocel)
     with pytest.raises(OcelProjectError, match="no ROUTE"):
-        project_drive_routes(index, period=1)
+        project_drive_routes(index)
 
 
 # ---------------------------------------------------------------------------
-# U2/U3 — real week1 pair (skip if missing)
+# U2/U3 — real run pair (skip if missing)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.skip(reason="deferred: acceptance is stdout parity, not exact CSV goldens")
-@pytest.mark.skipif(not OCEL_WEEK1.is_file(), reason="week1.jsonocel not present")
-def test_week1_family_row_counts_match_goldens():
+@pytest.mark.skipif(not OCEL_RUN.is_file(), reason="run.jsonocel not present")
+def test_run_family_row_counts_match_goldens():
     missing = [n for n, f in GOLDEN_FILES.items() if not (GOLDEN_DIR / f).is_file()]
     if missing:
         pytest.skip(f"golden CSVs missing for {missing}; regenerate with run_sim_ocel.py --seed 0")
-    index = OcelIndex.from_path(OCEL_WEEK1)
-    metrics = project_all_metrics(index, period=1)
+    index = OcelIndex.from_path(OCEL_RUN)
+    metrics = project_all_metrics(index)
     for key, filename in GOLDEN_FILES.items():
         golden_lines = (GOLDEN_DIR / filename).read_text().strip().splitlines()
         expected = len(golden_lines) - 1
@@ -306,18 +306,18 @@ def test_week1_family_row_counts_match_goldens():
 
 
 @pytest.mark.skip(reason="deferred: acceptance is stdout parity, not exact CSV goldens")
-@pytest.mark.skipif(not OCEL_WEEK1.is_file(), reason="week1.jsonocel not present")
-def test_week1_exact_match_goldens(tmp_path):
+@pytest.mark.skipif(not OCEL_RUN.is_file(), reason="run.jsonocel not present")
+def test_run_exact_match_goldens(tmp_path):
     missing = [n for n, f in GOLDEN_FILES.items() if not (GOLDEN_DIR / f).is_file()]
     if missing:
         pytest.skip(
             "golden CSVs missing; regenerate: python run_sim_ocel.py --seed 0 "
-            "then keep simulate/metric/metric_*_1.csv"
+            "then keep simulate/metric/metric_*.csv"
         )
-    index = OcelIndex.from_path(OCEL_WEEK1)
-    metrics = project_all_metrics(index, period=1)
+    index = OcelIndex.from_path(OCEL_RUN)
+    metrics = project_all_metrics(index)
     out_dir = tmp_path / "metric"
-    write_projected_metrics(metrics, out_dir, period=1)
+    write_projected_metrics(metrics, out_dir)
     for key, filename in GOLDEN_FILES.items():
         got = _normalize_csv((out_dir / filename).read_text())
         expected = _normalize_csv((GOLDEN_DIR / filename).read_text())
@@ -337,7 +337,7 @@ def test_cli_missing_ocel_exits_nonzero(tmp_path):
     assert "not found" in proc.stderr.lower() or "not found" in proc.stdout.lower()
 
 
-@pytest.mark.skipif(not OCEL_WEEK1.is_file(), reason="week1.jsonocel not present")
+@pytest.mark.skipif(not OCEL_RUN.is_file(), reason="run.jsonocel not present")
 def test_cli_writes_csvs(tmp_path):
     script = PROJECT_ROOT / "sim_ocel_metrics.py"
     out_dir = tmp_path / "out"
@@ -346,11 +346,9 @@ def test_cli_writes_csvs(tmp_path):
             sys.executable,
             str(script),
             "--ocel",
-            str(OCEL_WEEK1),
+            str(OCEL_RUN),
             "--out-dir",
             str(out_dir),
-            "--period",
-            "1",
         ],
         cwd=str(PROJECT_ROOT),
         capture_output=True,

@@ -11,7 +11,7 @@
 | `input/` | Offline data-prep scripts (locations, route/client states) |
 | `metric/` | OCEL metric projection helpers |
 | `run_streamlit.py` | Streamlit visualizer entry |
-| `run_sim_ocel.py` | Week sim + OCEL export entry |
+| `run_sim_ocel.py` | Sim + OCEL export entry |
 | `swmdcvrptw/sim_user.py` | CPN user callbacks / path bindings |
 | `setup.py` | Shared timing/capacity constants |
 
@@ -21,13 +21,13 @@ Primary path is in-process CPN (cpnpy), not the historical CPN Tools socket serv
 
 1. Install deps and activate the venv (see Development below).
 2. Prepare inputs under `simulate/` (clients, vehicles, client/route state partitions, etc.).
-3. Produce pretrained batch routes (writes `simulate/model/result_batch_routes_1.txt`):
+3. Produce pretrained batch routes (writes `simulate/model/result_batch_routes.txt`):
 
    ```bash
    python -m batch.train_batch_model
    ```
 
-4. Run a week and export OCEL, or open the Streamlit visualizer:
+4. Run a simulation and export OCEL, or open the Streamlit visualizer:
 
    ```bash
    python run_sim_ocel.py

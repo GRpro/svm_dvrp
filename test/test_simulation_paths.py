@@ -10,11 +10,11 @@ def test_from_root_layout(tmp_path):
 
     paths = SimulationPaths.from_root(tmp_path)
     assert paths.clients == tmp_path.resolve() / "clients.txt"
-    assert paths.batch_routes() == tmp_path.resolve() / "model" / "result_batch_routes_1.txt"
+    assert paths.batch_routes() == tmp_path.resolve() / "model" / "result_batch_routes.txt"
     assert paths.metric_vehicle_states_expected() == (
-        tmp_path.resolve() / "metric" / "metric_vehicle_states_expected_1.csv"
+        tmp_path.resolve() / "metric" / "metric_vehicle_states_expected.csv"
     )
-    assert paths.metric_drive_routes() == tmp_path.resolve() / "metric" / "metric_drive_routes_1.csv"
+    assert paths.metric_drive_routes() == tmp_path.resolve() / "metric" / "metric_drive_routes.csv"
     assert paths.ocel_dir == tmp_path.resolve() / "ocel"
 
 
@@ -32,7 +32,7 @@ def test_apply_to_user_module_rebinding(tmp_path):
     )
     try:
         (tmp_path / "model").mkdir()
-        routes = tmp_path / "model" / "result_batch_routes_1.txt"
+        routes = tmp_path / "model" / "result_batch_routes.txt"
         routes.write_text("", encoding="utf-8")
         SimulationPaths.from_root(tmp_path).apply_to_user_module(sim_user)
         assert sim_user.input_path_clients == str(tmp_path.resolve() / "clients.txt")
@@ -63,7 +63,7 @@ def test_write_input_reads_fixture_batch_routes(tmp_path):
         (tmp_path / "model").mkdir(parents=True)
         (tmp_path / "metric").mkdir(parents=True)
         vr = VehicleRoute.new("v1", Location("depot", 0), [Location("c1", 10)])
-        routes_path = tmp_path / "model" / "result_batch_routes_1.txt"
+        routes_path = tmp_path / "model" / "result_batch_routes.txt"
         routes_path.write_text(vr.as_cpn_ms() + "\n", encoding="utf-8")
         # Minimal init inputs so build_net succeeds; WriteInput only needs Available* tokens.
         (tmp_path / "clients.txt").write_text('1`"c1"@0\n', encoding="utf-8")

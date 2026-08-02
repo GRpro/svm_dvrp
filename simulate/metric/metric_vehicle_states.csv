@@ -2,8 +2,8 @@ vehicle_id,location,event,time
 v1,depot,finished_drive,0
 v2,depot,finished_drive,0
 v1,depot,depot,0
-v1,depot,finished_wait,0
 v2,depot,depot,0
+v1,depot,finished_wait,0
 v2,depot,finished_wait,0
 v1,c3,finished_drive,537
 v1,c3,serve,717
@@ -104,8 +104,8 @@ v1,c6,finished_wait,173207
 v2,c3,finished_drive,174017
 v1,c3,finished_drive,174017
 v2,c3,serve,174197
-v2,c3,finished_wait,174197
 v1,c3,serve,174197
+v2,c3,finished_wait,174197
 v1,c3,finished_wait,174197
 v2,c4,finished_drive,174231
 v1,c4,finished_drive,174231

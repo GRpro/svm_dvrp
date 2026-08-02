@@ -145,11 +145,11 @@
       "x": -1463,
       "y": -197
     },
-    "scheduler.PeriodBegin": {
+    "scheduler.HorizonBegin": {
       "x": 1280,
       "y": 377
     },
-    "scheduler.WeekStart": {
+    "scheduler.RunStart": {
       "x": 330,
       "y": 1040
     },
@@ -165,11 +165,11 @@
       "x": 835,
       "y": 310
     },
-    "scheduler.PeriodEndToken": {
+    "scheduler.HorizonEndToken": {
       "x": 1273,
       "y": -86
     },
-    "scheduler.PeriodCompleted": {
+    "scheduler.HorizonCompleted": {
       "x": 1543,
       "y": 38
     },
@@ -297,7 +297,7 @@
       "x": 385,
       "y": -389
     },
-    "scheduler.StartWeek": {
+    "scheduler.StartRun": {
       "x": 1277,
       "y": 186
     },

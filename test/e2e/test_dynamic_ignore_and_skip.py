@@ -22,13 +22,13 @@ from test.e2e.runner import (
     MAP_EDGE,
     client_state,
     restore_sim_paths,
-    run_week_pipeline,
+    run_sim_pipeline,
 )
 
 REFILL_AT = 1000
 CLIENT_CAP_FULL = 100
 SENSOR_PERIOD = 1120
-PERIOD_SECONDS = 5000
+HORIZON_SECONDS = 5000
 
 # Shared by ignore and skip (MetricBundle identical; OCEL path differs).
 GOLDEN_FAILURE = {
@@ -148,7 +148,7 @@ def _failure_config(*, dynamic_retry_enabled: bool) -> NetConfig:
         client_cap_full=CLIENT_CAP_FULL,
         client_cap_overflow=CLIENT_CAP_FULL * 10,
         sensor_measure_period=SENSOR_PERIOD,
-        period_seconds=PERIOD_SECONDS,
+        horizon_seconds=HORIZON_SECONDS,
     )
 
 
@@ -173,7 +173,7 @@ def _assert_failure_golden(live, projected):
 def test_dynamic_unable_to_handle_metrics(tmp_path):
     sim_user = importlib.import_module("swmdcvrptw.sim_user")
     with restore_sim_paths(sim_user):
-        ocel_path, live, projected = run_week_pipeline(
+        ocel_path, live, projected = run_sim_pipeline(
             sim_user,
             tmp_path,
             seed=0,
@@ -194,7 +194,7 @@ def test_dynamic_unable_to_handle_metrics(tmp_path):
 def test_dynamic_attempts_exceeded_skip(tmp_path):
     sim_user = importlib.import_module("swmdcvrptw.sim_user")
     with restore_sim_paths(sim_user):
-        ocel_path, live, projected = run_week_pipeline(
+        ocel_path, live, projected = run_sim_pipeline(
             sim_user,
             tmp_path,
             seed=0,

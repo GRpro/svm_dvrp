@@ -108,8 +108,8 @@ class NetConfig:
     # When True, IgnoredUnableToHandle tokens are re-queued to InProgress so
     # attempt counters can climb to Skip. E2e "single ignore" leaves this False.
     dynamic_retry_enabled: bool = False
-    # Week length (sim seconds) for PeriodEnd / Disable; default is one week.
-    period_seconds: int = 604800
+    # Run horizon (sim seconds) for HorizonEnd / Disable; default is one week.
+    horizon_seconds: int = 604800
     service_seconds: int = SERVICE_SECONDS
     unload_seconds: int = UNLOAD_SECONDS
     p_high_0: int = P_HIGH_0
@@ -127,7 +127,7 @@ class NetConfig:
         env["sensor_measure_period"] = self.sensor_measure_period
         env["dynamic_enabled"] = self.dynamic_enabled
         env["dynamic_retry_enabled"] = self.dynamic_retry_enabled
-        env["period_seconds"] = self.period_seconds
+        env["horizon_seconds"] = self.horizon_seconds
         env["SERVICE_SECONDS"] = self.service_seconds
         env["UNLOAD_SECONDS"] = self.unload_seconds
         env["P_HIGH_0"] = self.p_high_0
@@ -148,7 +148,7 @@ class NetConfig:
         sensor_measure_period: int = sensor_measure_period,
         dynamic_enabled: bool = DYNAMIC_ALGORITHM_ENABLED,
         dynamic_retry_enabled: bool = False,
-        period_seconds: int = 604800,
+        horizon_seconds: int = 604800,
         service_seconds: int = SERVICE_SECONDS,
         unload_seconds: int = UNLOAD_SECONDS,
         p_high_0: int = P_HIGH_0,
@@ -193,7 +193,7 @@ class NetConfig:
             sensor_measure_period=sensor_measure_period,
             dynamic_enabled=dynamic_enabled,
             dynamic_retry_enabled=dynamic_retry_enabled,
-            period_seconds=period_seconds,
+            horizon_seconds=horizon_seconds,
             service_seconds=service_seconds,
             unload_seconds=unload_seconds,
             p_high_0=p_high_0,
@@ -270,7 +270,7 @@ def build_net(user_code, config: NetConfig):
     colset SERVED_CLIENT = record v_id: VEHICLE_ID * c_id: CLIENT * cap: INTINF * overflow: BOOL * done: BOOL;
     colset SERVED_CLIENTS = list SERVED_CLIENT;
     colset DRIVE_STATE = record served_c:SERVED_CLIENTS * free_vehicle:VEHICLE_STATES * unload_vehicle:VEHICLE_STATES * c_req:CLIENT_REQUESTS * vrs:VEHICLE_ROUTES * s_loc: STRING * e_loc: STRING * s_time:TIME * e_time:TIME * dist: INT * c_sts: CLIENT_STATES;
-    colset MODEL_META_BATCH = record day: INT * v_ids: VEHICLE_IDS;
+    colset MODEL_META = record v_ids: VEHICLE_IDS;
     colset DYNAMIC_CLIENT_REQUEST = product CLIENT_REQUEST * INT timed;
     colset DYNAMIC_CLIENT_REQUESTS = list DYNAMIC_CLIENT_REQUEST;
     colset VEHICLE_ROUTE_UPDATE = record v_id: VEHICLE_ID * after_loc: LOCATION * updated_locs: LOCATIONS * expected_version: INT;
@@ -334,7 +334,7 @@ def build_net(user_code, config: NetConfig):
     cpn.add_place(place_objs['main.Map'])
     place_objs['main.Route'] = Place('main.Route', colorsets['ROUTE'])
     cpn.add_place(place_objs['main.Route'])
-    place_objs['main.ModelMeta'] = Place('main.ModelMeta', colorsets['MODEL_META_BATCH'])
+    place_objs['main.ModelMeta'] = Place('main.ModelMeta', colorsets['MODEL_META'])
     cpn.add_place(place_objs['main.ModelMeta'])
     place_objs['main.BatchTrainEnabled'] = Place('main.BatchTrainEnabled', colorsets['E'])
     cpn.add_place(place_objs['main.BatchTrainEnabled'])
@@ -351,7 +351,7 @@ def build_net(user_code, config: NetConfig):
     cpn.add_place(place_objs['dynamic_algorithm.PendingCurrentRoutes'])
     place_objs['main.PendingVehicleRoute'] = Place('main.PendingVehicleRoute', colorsets['VEHICLE_ROUTE'])
     cpn.add_place(place_objs['main.PendingVehicleRoute'])
-    # Period metric collectors: one list token each (CurrentRoutes pattern).
+    # Metric collectors: one list token each (CurrentRoutes pattern).
     place_objs['metrics.DriveRoute'] = Place('metrics.DriveRoute', colorsets['METRIC_DRIVE_ROUTE'])
     cpn.add_place(place_objs['metrics.DriveRoute'])
     place_objs['metrics.VehicleUnloads'] = Place(
@@ -422,21 +422,21 @@ def build_net(user_code, config: NetConfig):
     cpn.add_place(place_objs['init_clients.Init'])
     place_objs['init_vehicles.Init'] = Place('init_vehicles.Init', colorsets['E'])
     cpn.add_place(place_objs['init_vehicles.Init'])
-    place_objs['scheduler.PeriodBegin'] = Place('scheduler.PeriodBegin', colorsets['TOKEN'])
-    cpn.add_place(place_objs['scheduler.PeriodBegin'])
+    place_objs['scheduler.HorizonBegin'] = Place('scheduler.HorizonBegin', colorsets['TOKEN'])
+    cpn.add_place(place_objs['scheduler.HorizonBegin'])
     place_objs['scheduler.DynamicRequestPermit'] = Place('scheduler.DynamicRequestPermit', colorsets['TOKEN'])
     cpn.add_place(place_objs['scheduler.DynamicRequestPermit'])
     # One-shot week-start token (not a multi-period counter).
-    place_objs['scheduler.WeekStart'] = Place('scheduler.WeekStart', colorsets['TOKEN'])
-    cpn.add_place(place_objs['scheduler.WeekStart'])
+    place_objs['scheduler.RunStart'] = Place('scheduler.RunStart', colorsets['TOKEN'])
+    cpn.add_place(place_objs['scheduler.RunStart'])
     place_objs['scheduler.BatchTrainPermit'] = Place('scheduler.BatchTrainPermit', colorsets['TOKEN'])
     cpn.add_place(place_objs['scheduler.BatchTrainPermit'])
     place_objs['scheduler.DisableToken'] = Place('scheduler.DisableToken', colorsets['TOKEN'])
     cpn.add_place(place_objs['scheduler.DisableToken'])
-    place_objs['scheduler.PeriodEndToken'] = Place('scheduler.PeriodEndToken', colorsets['TOKEN'])
-    cpn.add_place(place_objs['scheduler.PeriodEndToken'])
-    place_objs['scheduler.PeriodCompleted'] = Place('scheduler.PeriodCompleted', colorsets['TOKEN'])
-    cpn.add_place(place_objs['scheduler.PeriodCompleted'])
+    place_objs['scheduler.HorizonEndToken'] = Place('scheduler.HorizonEndToken', colorsets['TOKEN'])
+    cpn.add_place(place_objs['scheduler.HorizonEndToken'])
+    place_objs['scheduler.HorizonCompleted'] = Place('scheduler.HorizonCompleted', colorsets['TOKEN'])
+    cpn.add_place(place_objs['scheduler.HorizonCompleted'])
     trans_objs['main.AddVehicle'] = Transition(name='main.AddVehicle', guard=None, variables=['v_id', 'v_ids'],
                                                action=None, transition_delay=0)
     cpn.add_transition(trans_objs['main.AddVehicle'])
@@ -657,7 +657,6 @@ def build_net(user_code, config: NetConfig):
         v = inp.v
         mm_batch = inp.mm_batch
         out.mm_batch1 = {
-            "day": mm_batch["day"],
             "v_ids": [v_id for v_id in mm_batch["v_ids"] if v_id != v["id"]]
         }
 
@@ -1060,13 +1059,13 @@ def build_net(user_code, config: NetConfig):
                                                          priority=P_NORMAL,
                                                          transition_delay=0)
     cpn.add_transition(trans_objs['execute_route.WaitAtDepot'])
-    # One-shot: kick off the single scheduled week (no period counter).
-    trans_objs['scheduler.StartWeek'] = Transition(name='scheduler.StartWeek', guard=None,
+    # One-shot: kick off the single scheduled run (no period counter).
+    trans_objs['scheduler.StartRun'] = Transition(name='scheduler.StartRun', guard=None,
                                                    variables=['tok'],
                                                    action=None,
                                                    priority=P_LOW,
                                                    transition_delay=0)
-    cpn.add_transition(trans_objs['scheduler.StartWeek'])
+    cpn.add_transition(trans_objs['scheduler.StartRun'])
     trans_objs['scheduler.Enable'] = Transition(name='scheduler.Enable', guard=None, variables=['tok'], action=None,
                                                 transition_delay=0)
     cpn.add_transition(trans_objs['scheduler.Enable'])
@@ -1094,7 +1093,6 @@ def build_net(user_code, config: NetConfig):
         write_metric_bundle(
             bundle,
             Path(output_path_metric_drive_routes()).parent,
-            day=1,
         )
         # Action globals are rebound to EvaluationContext.env.
         stash_last_metric_flush(globals(), bundle)
@@ -1229,7 +1227,7 @@ def build_net(user_code, config: NetConfig):
         Arc(
             source=trans_objs['execute_route.RoutesFinished'],
             target=place_objs['execute_route.FinishedRoutes'],
-            expression='[mm_batch["day"]]',
+            expression='[1]',
         )
     )
     cpn.add_arc(Arc(source=place_objs['execute_route.Unloading'], target=trans_objs['execute_route.WaitAtUnload'],
@@ -1420,17 +1418,17 @@ def build_net(user_code, config: NetConfig):
     cpn.add_arc(Arc(source=trans_objs['batch_algorithm.WriteInput'], target=place_objs['main.AvailableVehicles'],
                     expression='[v_ids]'))
     cpn.add_arc(Arc(source=trans_objs['batch_algorithm.WriteInput'], target=place_objs['main.ModelMeta'],
-                    expression='{"day": 1, "v_ids": v_ids}'))
+                    expression='{"v_ids": v_ids}'))
     cpn.add_arc(Arc(source=trans_objs['batch_algorithm.WriteInput'], target=place_objs['main.PendingVehicleRoute'],
                     expression='r0'))
     cpn.add_arc(
-        Arc(source=place_objs['scheduler.WeekStart'], target=trans_objs['scheduler.StartWeek'], expression='tok'))
+        Arc(source=place_objs['scheduler.RunStart'], target=trans_objs['scheduler.StartRun'], expression='tok'))
     cpn.add_arc(
-        Arc(source=trans_objs['scheduler.StartWeek'], target=place_objs['scheduler.PeriodBegin'], expression='tok'))
-    cpn.add_arc(Arc(source=trans_objs['scheduler.StartWeek'], target=place_objs['scheduler.PeriodEndToken'],
-                    expression='tok@+period_seconds'))
+        Arc(source=trans_objs['scheduler.StartRun'], target=place_objs['scheduler.HorizonBegin'], expression='tok'))
+    cpn.add_arc(Arc(source=trans_objs['scheduler.StartRun'], target=place_objs['scheduler.HorizonEndToken'],
+                    expression='tok@+horizon_seconds'))
     cpn.add_arc(
-        Arc(source=place_objs['scheduler.PeriodBegin'], target=trans_objs['scheduler.Enable'], expression='tok'))
+        Arc(source=place_objs['scheduler.HorizonBegin'], target=trans_objs['scheduler.Enable'], expression='tok'))
     cpn.add_arc(Arc(source=trans_objs['scheduler.Enable'], target=place_objs['scheduler.BatchTrainPermit'],
                     expression='tok@+0'))
     cpn.add_arc(Arc(source=trans_objs['scheduler.Enable'], target=place_objs['scheduler.DynamicRequestPermit'],
@@ -1444,12 +1442,12 @@ def build_net(user_code, config: NetConfig):
     cpn.add_arc(Arc(source=trans_objs['scheduler.AddToken2'], target=place_objs['main.DynamicRequestEnabled'],
                     expression='tok'))
     cpn.add_arc(Arc(source=trans_objs['scheduler.AddToken2'], target=place_objs['scheduler.DisableToken'],
-                    expression='tok@+period_seconds'))
+                    expression='tok@+horizon_seconds'))
     cpn.add_arc(
         Arc(source=place_objs['main.DynamicRequestEnabled'], target=trans_objs['scheduler.Disable'], expression='i'))
     cpn.add_arc(
         Arc(source=place_objs['scheduler.DisableToken'], target=trans_objs['scheduler.Disable'], expression='tok'))
-    cpn.add_arc(Arc(source=place_objs['scheduler.PeriodEndToken'], target=trans_objs['scheduler.WriteMetrics'],
+    cpn.add_arc(Arc(source=place_objs['scheduler.HorizonEndToken'], target=trans_objs['scheduler.WriteMetrics'],
                     expression='tok'))
     cpn.add_arc(Arc(source=place_objs['metrics.DriveRoute'], target=trans_objs['scheduler.WriteMetrics'],
                     expression='m_drive'))
@@ -1465,7 +1463,7 @@ def build_net(user_code, config: NetConfig):
                     expression='m_sensor'))
     cpn.add_arc(Arc(source=place_objs['metrics.ClientRequest'], target=trans_objs['scheduler.WriteMetrics'],
                     expression='m_req'))
-    cpn.add_arc(Arc(source=trans_objs['scheduler.WriteMetrics'], target=place_objs['scheduler.PeriodCompleted'],
+    cpn.add_arc(Arc(source=trans_objs['scheduler.WriteMetrics'], target=place_objs['scheduler.HorizonCompleted'],
                     expression='tok'))
     cpn.add_arc(Arc(source=trans_objs['scheduler.WriteMetrics'], target=place_objs['metrics.DriveRoute'],
                     expression='[m_drive]'))
@@ -1515,6 +1513,6 @@ def build_net(user_code, config: NetConfig):
     marking.set_tokens('init_route_states.Init', [1])
     marking.set_tokens('init_clients.Init', [1])
     marking.set_tokens('init_vehicles.Init', [1])
-    marking.set_tokens('scheduler.WeekStart', [1])
+    marking.set_tokens('scheduler.RunStart', [1])
 
     return cpn, marking, context

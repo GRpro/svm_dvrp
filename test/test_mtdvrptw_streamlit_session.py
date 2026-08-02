@@ -66,7 +66,7 @@ def test_write_metrics_keeps_rows_across_streamlit_style_rerun():
     """Rebuild-before-WriteMetrics with session reuse must not write header-only CSVs."""
     sim_user = _load_sim_user()
 
-    for stale in METRIC_DIR.glob("metric_*_1.csv"):
+    for stale in METRIC_DIR.glob("metric_*.csv"):
         stale.unlink(missing_ok=True)
 
     from cpnpy.simulation.simu import get_enabled_transitions
@@ -115,7 +115,7 @@ def test_write_metrics_keeps_rows_across_streamlit_style_rerun():
     assert cpn.is_enabled(wm, marking, context)
     cpn.fire_transition(wm, marking, context)
 
-    drive_csv = METRIC_DIR / "metric_drive_routes_1.csv"
+    drive_csv = METRIC_DIR / "metric_drive_routes.csv"
     assert drive_csv.is_file()
     with drive_csv.open(encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
@@ -155,35 +155,35 @@ def test_reset_marking_clears_metric_places_and_time():
 
 
 def test_reset_marking_restores_week_start():
-    """Reset restores WeekStart from the initial marking."""
+    """Reset restores RunStart from the initial marking."""
     from run_streamlit import get_or_build_runtime_for_streamlit
 
     sim_user = _load_sim_user()
     session = {}
     runtime = get_or_build_runtime_for_streamlit(sim_user, session)
 
-    assert runtime.marking.get_multiset("scheduler.WeekStart").tokens[0].value == 1
-    runtime.marking.set_tokens("scheduler.WeekStart", [])
+    assert runtime.marking.get_multiset("scheduler.RunStart").tokens[0].value == 1
+    runtime.marking.set_tokens("scheduler.RunStart", [])
 
     runtime.reset_marking()
-    assert runtime.marking.get_multiset("scheduler.WeekStart").tokens[0].value == 1
+    assert runtime.marking.get_multiset("scheduler.RunStart").tokens[0].value == 1
 
 
 def test_start_week_emits_period_begin_and_end_gate():
-    """StartWeek is a one-shot kickoff: PeriodBegin now, PeriodEndToken at week end."""
+    """StartRun is a one-shot kickoff: HorizonBegin now, HorizonEndToken at horizon end."""
     from run_streamlit import get_or_build_runtime_for_streamlit
 
     sim_user = _load_sim_user()
     runtime = get_or_build_runtime_for_streamlit(sim_user, {})
     cpn, marking, context = runtime.cpn, runtime.marking, runtime.context
 
-    assert marking.get_multiset("scheduler.WeekStart").tokens[0].value == 1
+    assert marking.get_multiset("scheduler.RunStart").tokens[0].value == 1
 
-    start = next(t for t in cpn.transitions if t.name == "scheduler.StartWeek")
+    start = next(t for t in cpn.transitions if t.name == "scheduler.StartRun")
     cpn.fire_transition(start, marking, context)
-    assert len(marking.get_multiset("scheduler.WeekStart").tokens) == 0
-    assert marking.get_multiset("scheduler.PeriodBegin").tokens[0].value == 1
-    end_toks = marking.get_multiset("scheduler.PeriodEndToken").tokens
+    assert len(marking.get_multiset("scheduler.RunStart").tokens) == 0
+    assert marking.get_multiset("scheduler.HorizonBegin").tokens[0].value == 1
+    end_toks = marking.get_multiset("scheduler.HorizonEndToken").tokens
     assert len(end_toks) == 1
     assert end_toks[0].value == 1
     assert end_toks[0].timestamp >= 604800

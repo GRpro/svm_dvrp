@@ -34,20 +34,20 @@ def input_path_client_states(partition: int) -> str:
 # OUTPUT PATHS
 # ================================================================
 
-def output_path_stats_model_routes_completed(day: int) -> str:
-    return f"{base_model_path}stats_model_routes_completed_day_{day}.csv"
+def output_path_stats_model_routes_completed() -> str:
+    return f"{base_model_path}stats_model_routes_completed.csv"
 
 
-def output_path_stats_drive_vehicle_routes(day: int) -> str:
-    return f"{base_model_path}stats_drive_vehicle_routes_day_{day}.csv"
+def output_path_stats_drive_vehicle_routes() -> str:
+    return f"{base_model_path}stats_drive_vehicle_routes.csv"
 
 
-def result_batch_routes_file_name(day: int = 1) -> str:
-    return f"result_batch_routes_{day}.txt"
+def result_batch_routes_file_name() -> str:
+    return "result_batch_routes.txt"
 
 
-def input_path_batch_routes(day: int = 1) -> str:
-    return f"{base_model_path}{result_batch_routes_file_name(day)}"
+def input_path_batch_routes() -> str:
+    return f"{base_model_path}{result_batch_routes_file_name()}"
 
 
 def read_batch_routes_from_file(path: str) -> List[VehicleRoute]:
@@ -77,32 +77,32 @@ def output_path_dynamic_request_param_current_routes(t: int) -> str:
     return f"{base_model_path}param_dynamic_request_{t}_current_routes.csv"
 
 
-def output_path_metric_drive_routes(day: int = 1) -> str:
-    return f"{base_metric_path}metric_drive_routes_{day}.csv"
+def output_path_metric_drive_routes() -> str:
+    return f"{base_metric_path}metric_drive_routes.csv"
 
 
-def output_path_metric_vehicle_unloads(day: int = 1) -> str:
-    return f"{base_metric_path}metric_vehicle_unloads_{day}.csv"
+def output_path_metric_vehicle_unloads() -> str:
+    return f"{base_metric_path}metric_vehicle_unloads.csv"
 
 
-def output_path_metric_client_requests(day: int = 1) -> str:
-    return f"{base_metric_path}metric_client_requests_{day}.csv"
+def output_path_metric_client_requests() -> str:
+    return f"{base_metric_path}metric_client_requests.csv"
 
 
-def output_path_metric_client_requests_sensor(day: int = 1) -> str:
-    return f"{base_metric_path}metric_client_requests_sensor_{day}.csv"
+def output_path_metric_client_requests_sensor() -> str:
+    return f"{base_metric_path}metric_client_requests_sensor.csv"
 
 
-def output_path_metric_client_served(day: int = 1) -> str:
-    return f"{base_metric_path}metric_client_served_{day}.csv"
+def output_path_metric_client_served() -> str:
+    return f"{base_metric_path}metric_client_served.csv"
 
 
-def output_path_metric_client_states(day: int = 1) -> str:
-    return f"{base_metric_path}metric_client_states_{day}.csv"
+def output_path_metric_client_states() -> str:
+    return f"{base_metric_path}metric_client_states.csv"
 
 
-def output_path_metric_vehicle_states(day: int = 1) -> str:
-    return f"{base_metric_path}metric_vehicle_states_{day}.csv"
+def output_path_metric_vehicle_states() -> str:
+    return f"{base_metric_path}metric_vehicle_states.csv"
 
 
 def output_path_apply_route_update_route_group_update_param_file(t: int) -> str:

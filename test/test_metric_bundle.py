@@ -18,7 +18,7 @@ def test_bundle_from_collectors_copies_rows():
 def test_write_metric_bundle_empty_writes_headers(tmp_path):
     from metric.bundle import empty_metric_bundle, write_metric_bundle
 
-    paths = write_metric_bundle(empty_metric_bundle(), tmp_path, day=1)
+    paths = write_metric_bundle(empty_metric_bundle(), tmp_path)
     text = Path(paths["drive_routes"]).read_text(encoding="utf-8")
     assert "vehicle_id" in text
     assert text.strip().count("\n") == 0 or text.splitlines()[0].startswith("vehicle_id")
@@ -36,6 +36,6 @@ def test_write_projected_metrics_delegates(tmp_path):
             {"v_id": "v1", "c_id": "c1", "cap": 1, "overflow": False, "done": True, "s_time": 10}
         ],
     }
-    paths = write_projected_metrics(metrics, tmp_path, period=1)
+    paths = write_projected_metrics(metrics, tmp_path)
     served = Path(paths["client_served"]).read_text(encoding="utf-8")
     assert "c1" in served

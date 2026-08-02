@@ -1,15 +1,15 @@
-"""Offline week-1 CPN simulation to OCEL2 (not Streamlit).
+"""Offline CPN simulation to OCEL2 (not Streamlit).
 
 Builds the same net as the Streamlit visualizer via ``build_net(sim_user, config)``,
 runs ``simulate_cpn_to_ocel`` until deadlock, and writes an OCEL2 file.
 
-Side effects: the full week still executes batch I/O and ``WriteMetrics`` CSV
-flush (same as Streamlit through week end). Metric places are unchanged.
+Side effects: the full run still executes batch I/O and ``WriteMetrics`` CSV
+flush (same as Streamlit through horizon end). Metric places are unchanged.
 
 Usage::
 
     python run_sim_ocel.py
-    python run_sim_ocel.py --output /tmp/week1.jsonocel --seed 0
+    python run_sim_ocel.py --output /tmp/run.jsonocel --seed 0
     python run_sim_ocel.py --fixture-root /path/to/simulate_layout
 
 Requires editable cpn-py and pm4py in the active environment.
@@ -35,7 +35,7 @@ write_ocel2 = pm4py.write_ocel2
 
 
 def default_output_path(project_root: Path) -> Path:
-    return SimulationPaths.default_repo_simulate(project_root).ocel_dir / "week1.jsonocel"
+    return SimulationPaths.default_repo_simulate(project_root).ocel_dir / "run.jsonocel"
 
 
 def load_user_module(project_src: Path, entry_module: str = "swmdcvrptw.sim_user"):
@@ -68,7 +68,7 @@ def run_ocel_export(
     else:
         paths = SimulationPaths.default_repo_simulate(root)
 
-    default_out = paths.ocel_dir / "week1.jsonocel"
+    default_out = paths.ocel_dir / "run.jsonocel"
     routes_path = paths.batch_routes()
 
     out = Path(output_path) if output_path is not None else default_out

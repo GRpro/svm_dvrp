@@ -57,14 +57,14 @@ class SimulationPaths:
     def client_states(self, partition: int) -> Path:
         return self.root / f"client_states_{partition}.txt"
 
-    def batch_routes(self, day: int = 1) -> Path:
-        return self.model_dir / f"result_batch_routes_{day}.txt"
+    def batch_routes(self) -> Path:
+        return self.model_dir / "result_batch_routes.txt"
 
-    def metric_vehicle_states_expected(self, day: int = 1) -> Path:
-        return self.metric_dir / f"metric_vehicle_states_expected_{day}.csv"
+    def metric_vehicle_states_expected(self) -> Path:
+        return self.metric_dir / "metric_vehicle_states_expected.csv"
 
-    def metric_drive_routes(self, day: int = 1) -> Path:
-        return self.metric_dir / f"metric_drive_routes_{day}.csv"
+    def metric_drive_routes(self) -> Path:
+        return self.metric_dir / "metric_drive_routes.csv"
 
     def apply_to_user_module(self, mod: Any) -> None:
         """Rebind path attributes on ``sim_user`` (or compatible module) before ``build_net``."""

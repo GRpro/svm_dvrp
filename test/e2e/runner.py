@@ -1,4 +1,4 @@
-"""Shared e2e helpers: week pipeline + small in-memory NetConfig builders."""
+"""Shared e2e helpers: sim pipeline + small in-memory NetConfig builders."""
 
 from __future__ import annotations
 
@@ -46,12 +46,12 @@ def restore_sim_paths(user_mod: Any, project_root: Path = REPO_ROOT) -> Iterator
         default_paths.apply_to_user_module(user_mod)
 
 
-def run_week_pipeline(
+def run_sim_pipeline(
     user_mod: Any,
     fixture_root: Path | str,
     *,
     seed: int = 0,
-    ocel_filename: str = "week1.jsonocel",
+    ocel_filename: str = "run.jsonocel",
     config: NetConfig | None = None,
 ) -> Tuple[Path, MetricBundle, MetricBundle]:
     """Apply output paths, simulate to OCEL, return (ocel_path, live, projected).
@@ -80,7 +80,6 @@ def run_week_pipeline(
         raise AssertionError("WriteMetrics did not stash last_metric_flush on context.env")
     projected = project_all_metrics(
         OcelIndex.from_path(ocel_path),
-        period=1,
         vehicle_cap_max=config.vehicle_cap_max,
         client_cap_full=config.client_cap_full,
         client_cap_overflow=config.client_cap_overflow,

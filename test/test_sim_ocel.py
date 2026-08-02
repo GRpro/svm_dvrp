@@ -32,7 +32,7 @@ def test_sim_ocel_imports_without_streamlit(sim_ocel_mod):
 
 def test_default_output_path_under_simulate_ocel(sim_ocel_mod):
     path = sim_ocel_mod.default_output_path(PROJECT_ROOT)
-    assert path == PROJECT_ROOT / "simulate" / "ocel" / "week1.jsonocel"
+    assert path == PROJECT_ROOT / "simulate" / "ocel" / "run.jsonocel"
 
 
 def test_run_ocel_export_wires_build_simulate_write(sim_ocel_mod, tmp_path):
@@ -80,7 +80,7 @@ def test_run_ocel_export_wires_build_simulate_write(sim_ocel_mod, tmp_path):
         )
 
     from_defaults.assert_called_once_with(
-        batch_routes_path=PROJECT_ROOT / "simulate" / "model" / "result_batch_routes_1.txt",
+        batch_routes_path=PROJECT_ROOT / "simulate" / "model" / "result_batch_routes.txt",
     )
     build_net.assert_called_once_with(user_mod, fake_config)
     seed_fn.assert_called_once_with(42)
@@ -120,11 +120,11 @@ def test_run_ocel_export_uses_default_path_when_output_omitted(sim_ocel_mod, tmp
             project_root=root,
         )
 
-    expected = root / "simulate" / "ocel" / "week1.jsonocel"
+    expected = root / "simulate" / "ocel" / "run.jsonocel"
     assert result == expected
     write_ocel2.assert_called_once_with(fake_ocel, str(expected))
     from_defaults.assert_called_once_with(
-        batch_routes_path=root / "simulate" / "model" / "result_batch_routes_1.txt",
+        batch_routes_path=root / "simulate" / "model" / "result_batch_routes.txt",
     )
     assert build_net.call_args.args[1] is fake_config
 
@@ -160,12 +160,12 @@ def test_run_ocel_export_fixture_root_applies_paths(sim_ocel_mod, tmp_path):
             fixture_root=fixture,
         )
 
-    expected = fixture.resolve() / "ocel" / "week1.jsonocel"
+    expected = fixture.resolve() / "ocel" / "run.jsonocel"
     assert result == expected
     write_ocel2.assert_called_once_with(fake_ocel, str(expected))
     assert user_mod.base_path.endswith("/")
     assert str(fixture.resolve()) in user_mod.base_path
     from_defaults.assert_called_once_with(
-        batch_routes_path=fixture.resolve() / "model" / "result_batch_routes_1.txt",
+        batch_routes_path=fixture.resolve() / "model" / "result_batch_routes.txt",
     )
     build_net.assert_called_once_with(user_mod, fake_config)

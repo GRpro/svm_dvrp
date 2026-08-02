@@ -22,14 +22,14 @@ from test.e2e.runner import (
     MAP_EDGE,
     client_state,
     restore_sim_paths,
-    run_week_pipeline,
+    run_sim_pipeline,
 )
 
 # Refill before Measure@1120 so SetState applies before sensors read caps.
 REFILL_AT = 1000
 CLIENT_CAP_FULL = 100
 SENSOR_PERIOD = 1120
-PERIOD_SECONDS = 5000
+HORIZON_SECONDS = 5000
 
 GOLDEN = {
     "drive_routes": [
@@ -160,14 +160,14 @@ def _accept_config() -> NetConfig:
         client_cap_full=CLIENT_CAP_FULL,
         client_cap_overflow=CLIENT_CAP_FULL * 10,
         sensor_measure_period=SENSOR_PERIOD,
-        period_seconds=PERIOD_SECONDS,
+        horizon_seconds=HORIZON_SECONDS,
     )
 
 
 def test_dynamic_accept_refill(tmp_path):
     sim_user = importlib.import_module("swmdcvrptw.sim_user")
     with restore_sim_paths(sim_user):
-        ocel_path, live, projected = run_week_pipeline(
+        ocel_path, live, projected = run_sim_pipeline(
             sim_user,
             tmp_path,
             seed=0,

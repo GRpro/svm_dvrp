@@ -71,8 +71,8 @@ def test_write_pretrained_batch_routes_writes_ms_and_expected_csv(tmp_path):
     scheduled = [
         ScheduledRoute("v1", [Location("depot", 0), Location("c1", 10), Location("depot", 20)])
     ]
-    routes_out = tmp_path / "model" / "result_batch_routes_1.txt"
-    expected_out = tmp_path / "metric" / "metric_vehicle_states_expected_1.csv"
+    routes_out = tmp_path / "model" / "result_batch_routes.txt"
+    expected_out = tmp_path / "metric" / "metric_vehicle_states_expected.csv"
     written_routes, written_expected = write_pretrained_batch_routes(
         scheduled,
         routes_path=routes_out,
@@ -102,8 +102,8 @@ def test_write_batch_route_artifacts_keeps_routes_and_expected_in_sync(tmp_path)
             ]
         ),
     )
-    routes_out = tmp_path / "result_batch_routes_1.txt"
-    expected_out = tmp_path / "metric_vehicle_states_expected_1.csv"
+    routes_out = tmp_path / "result_batch_routes.txt"
+    expected_out = tmp_path / "metric_vehicle_states_expected.csv"
     write_batch_route_artifacts(
         VehicleRoutes([vr]),
         routes_path=routes_out,

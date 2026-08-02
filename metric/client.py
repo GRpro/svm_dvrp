@@ -1,7 +1,7 @@
 import os
 import pandas as pd
 
-def compute(path=os.path.join(os.path.pardir, 'simulate', 'metric', f'metric_client_states_1.csv')):
+def compute(path=os.path.join(os.path.pardir, 'simulate', 'metric', 'metric_client_states.csv')):
     # Load the data
     df = pd.read_csv(path)
 
@@ -71,7 +71,7 @@ def compute(path=os.path.join(os.path.pardir, 'simulate', 'metric', f'metric_cli
     # Find client for max/min
     def find_client_for_extreme(records, index):
         if not records:
-            return None, None
+            return (None, None), (None, None)
         value = max(records, key=lambda x: x[index])
         min_value = min(records, key=lambda x: x[index])
         return (value[0], value[index]), (min_value[0], min_value[index])

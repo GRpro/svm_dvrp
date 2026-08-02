@@ -4,8 +4,8 @@ Ignores ``METRIC_*`` object types so the same projector works before and after
 metric places are removed. Pair OCEL + WriteMetrics goldens from the same seed::
 
     python run_sim_ocel.py --seed 0
-    # keep simulate/metric/metric_*_1.csv from WriteMetrics
-    python sim_ocel_metrics.py --ocel simulate/ocel/week1.jsonocel
+    # keep simulate/metric/metric_*.csv from WriteMetrics
+    python sim_ocel_metrics.py --ocel simulate/ocel/run.jsonocel
     # projected CSVs land in simulate/ocel/ (not simulate/metric/)
 """
 
@@ -118,12 +118,8 @@ class OcelIndex:
     def iter_events(
         self,
         activity: Optional[str] = None,
-        *,
-        period: Optional[int] = None,
     ) -> Iterator[Dict[str, Any]]:
-        frame = self.events
-        if period is not None:
-            frame = self._period_frame(period)
+        frame = self._run_frame()
         if activity is not None:
             frame = frame[frame["ocel:activity"] == activity]
         for _, row in frame.iterrows():
@@ -140,26 +136,13 @@ class OcelIndex:
         rows = self.events[self.events["ocel:activity"] == "scheduler.WriteMetrics"]
         return [(int(r["_eid_n"]), str(r["ocel:eid"])) for _, r in rows.iterrows()]
 
-    def _period_frame(self, period: int):
-        if period < 1:
-            raise OcelProjectError(f"period must be >= 1, got {period}")
+    def _run_frame(self):
+        """Events before the first WriteMetrics flush, or the full log if none."""
         boundaries = self._write_metrics_eids()
         if not boundaries:
-            # No WriteMetrics (post place-removal OCEL): entire log is one period.
-            if period == 1:
-                return self.events
-            raise OcelProjectError(
-                f"period {period} requested but OCEL has no scheduler.WriteMetrics"
-            )
-        if period > len(boundaries):
-            raise OcelProjectError(
-                f"period {period} not found; OCEL has {len(boundaries)} WriteMetrics"
-            )
-        end_n = boundaries[period - 1][0]
-        start_n = boundaries[period - 2][0] if period > 1 else -1
-        return self.events[
-            (self.events["_eid_n"] > start_n) & (self.events["_eid_n"] < end_n)
-        ]
+            return self.events
+        end_n = boundaries[0][0]
+        return self.events[self.events["_eid_n"] < end_n]
 
 
 def _event_sim_time(row: Any) -> int:
@@ -234,9 +217,9 @@ def _drive_before_after(vehicle_routes: Sequence[Any]) -> Tuple[Any, Any]:
     return before, after
 
 
-def project_drive_routes(index: OcelIndex, *, period: int = 1) -> List[Dict[str, Any]]:
+def project_drive_routes(index: OcelIndex) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
-    for ev in index.iter_events("execute_route.Drive", period=period):
+    for ev in index.iter_events("execute_route.Drive"):
         objs = index.domain_objects_by_type(ev["eid"])
         before, after = _drive_before_after(objs.get("VEHICLE_ROUTE", []))
         s_loc = _vehicle_from_route(before)["loc"]["id"]
@@ -273,9 +256,9 @@ def _vehicle_for_state_event(activity: str, objs: Dict[str, List[Any]]) -> Dict[
     return _vehicle_from_route(vrs[0])
 
 
-def project_vehicle_states(index: OcelIndex, *, period: int = 1) -> List[Dict[str, Any]]:
+def project_vehicle_states(index: OcelIndex) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
-    for ev in index.iter_events(period=period):
+    for ev in index.iter_events():
         activity = ev["activity"]
         event_name = VEHICLE_STATE_EVENT_BY_ACTIVITY.get(activity)
         if event_name is None:
@@ -296,12 +279,11 @@ def project_vehicle_states(index: OcelIndex, *, period: int = 1) -> List[Dict[st
 def project_client_states(
     index: OcelIndex,
     *,
-    period: int = 1,
     client_cap_full: int = client_cap_full,
     client_cap_overflow: int = client_cap_overflow,
 ) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
-    for ev in index.iter_events("main.SetState", period=period):
+    for ev in index.iter_events("main.SetState"):
         objs = index.domain_objects_by_type(ev["eid"])
         c_states = objs.get("CLIENT_STATE", [])
         c_lists = objs.get("CLIENT_STATES", [])
@@ -338,9 +320,9 @@ def project_client_states(
     return rows
 
 
-def project_client_served(index: OcelIndex, *, period: int = 1) -> List[Dict[str, Any]]:
+def project_client_served(index: OcelIndex) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
-    for ev in index.iter_events("execute_route.SaveClientServed", period=period):
+    for ev in index.iter_events("execute_route.SaveClientServed"):
         objs = index.domain_objects_by_type(ev["eid"])
         served = objs.get("SERVED_CLIENT", [])
         if not served:
@@ -362,11 +344,10 @@ def project_client_served(index: OcelIndex, *, period: int = 1) -> List[Dict[str
 def project_vehicle_unloads(
     index: OcelIndex,
     *,
-    period: int = 1,
     vehicle_cap_max: int = vehicle_cap_max,
 ) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
-    for ev in index.iter_events("execute_route.SaveVehicleUnload", period=period):
+    for ev in index.iter_events("execute_route.SaveVehicleUnload"):
         objs = index.domain_objects_by_type(ev["eid"])
         vrs = objs.get("VEHICLE_ROUTE", [])
         if not vrs:
@@ -386,34 +367,30 @@ def project_vehicle_unloads(
 def project_all_metrics(
     index: OcelIndex,
     *,
-    period: int = 1,
     vehicle_cap_max: int = vehicle_cap_max,
     client_cap_full: int = client_cap_full,
     client_cap_overflow: int = client_cap_overflow,
 ) -> Dict[str, List[Dict[str, Any]]]:
     return {
-        "drive_routes": project_drive_routes(index, period=period),
+        "drive_routes": project_drive_routes(index),
         "vehicle_unloads": project_vehicle_unloads(
-            index, period=period, vehicle_cap_max=vehicle_cap_max
+            index, vehicle_cap_max=vehicle_cap_max
         ),
         "client_states": project_client_states(
             index,
-            period=period,
             client_cap_full=client_cap_full,
             client_cap_overflow=client_cap_overflow,
         ),
-        "vehicle_states": project_vehicle_states(index, period=period),
-        "client_served": project_client_served(index, period=period),
+        "vehicle_states": project_vehicle_states(index),
+        "client_served": project_client_served(index),
     }
 
 
 def write_projected_metrics(
     metrics: Dict[str, List[Dict[str, Any]]],
     out_dir: Path | str,
-    *,
-    period: int = 1,
 ) -> Dict[str, Path]:
     """Write the five CSV families via shared MetricBundle writers; return paths."""
     from metric.bundle import write_metric_bundle
 
-    return write_metric_bundle(metrics, out_dir, day=period)
+    return write_metric_bundle(metrics, out_dir)

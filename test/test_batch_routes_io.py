@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-ROUTES_FILE = PROJECT_ROOT / "simulate" / "model" / "result_batch_routes_1.txt"
+ROUTES_FILE = PROJECT_ROOT / "simulate" / "model" / "result_batch_routes.txt"
 
 
 def _load_global_module():
@@ -19,8 +19,8 @@ class TestBatchRoutesIO(unittest.TestCase):
 
     def test_input_path_batch_routes(self):
         global_mod = _load_global_module()
-        path = global_mod.input_path_batch_routes(1)
-        self.assertTrue(path.endswith("simulate/model/result_batch_routes_1.txt"))
+        path = global_mod.input_path_batch_routes()
+        self.assertTrue(path.endswith("simulate/model/result_batch_routes.txt"))
 
     def test_read_batch_routes_from_file(self):
         global_mod = _load_global_module()

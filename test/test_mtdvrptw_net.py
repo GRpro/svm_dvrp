@@ -187,7 +187,7 @@ def test_client_state_partition_tokens_keep_absolute_timestamps(tmp_path):
     (tmp_path / "client_states_1400.txt").write_text(
         '1`{id="c1",cap=100}@1400\n', encoding="utf-8"
     )
-    (tmp_path / "model" / "result_batch_routes_1.txt").write_text("", encoding="utf-8")
+    (tmp_path / "model" / "result_batch_routes.txt").write_text("", encoding="utf-8")
 
     sim_user = _load_global_module()
     default = SimulationPaths.default_repo_simulate(PROJECT_ROOT)
@@ -209,7 +209,7 @@ def test_routes_finished_deposits_at_current_clock_not_doubled():
     cpn, marking, context = _build_net(_load_global_module())
     clock = 530_391
     marking.global_clock = clock
-    marking.set_tokens("main.ModelMeta", [{"day": 1, "v_ids": []}])
+    marking.set_tokens("main.ModelMeta", [{"v_ids": []}])
 
     transition = cpn.get_transition_by_name("execute_route.RoutesFinished")
     cpn.fire_transition(transition, marking, context)

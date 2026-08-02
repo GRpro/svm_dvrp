@@ -160,8 +160,6 @@ def write_pretrained_batch_routes(
 
 def train_and_write_batch_model(
     project_root: Path | None = None,
-    *,
-    day: int = 1,
 ) -> List[ScheduledRoute]:
     """Load inputs, solve for the full fleet, validate, and write pretrained artifacts."""
     from swmdcvrptw.simulation_paths import SimulationPaths
@@ -176,8 +174,8 @@ def train_and_write_batch_model(
 
     write_pretrained_batch_routes(
         scheduled,
-        routes_path=paths.batch_routes(day),
-        expected_states_csv_path=paths.metric_vehicle_states_expected(day),
+        routes_path=paths.batch_routes(),
+        expected_states_csv_path=paths.metric_vehicle_states_expected(),
         client_contracts=refs.client_contracts,
         vehicle_contracts=refs.vehicle_contracts,
         collection_windows=refs.collection_windows,
