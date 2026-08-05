@@ -24,11 +24,11 @@ def _load_sim_user():
         sys.path.pop(0)
 
 
-def _build():
+def _build(*, config=None):
     from swmdcvrptw.mtdvrptw import build_net
     from swmdcvrptw.mtdvrptw import NetConfig
 
-    return build_net(_load_sim_user(), NetConfig.from_defaults())
+    return build_net(_load_sim_user(), config or NetConfig.from_defaults())
 
 
 def _route(v_id, loc_id, leave_at, locs, version=1, cap=20000, dist=0):
@@ -171,22 +171,12 @@ def test_serve_then_wait_at_client_no_double_service_when_leave_at_zero_extra():
     assert waiting[0].timestamp == leave_at
 
 
-def test_handle_with_updates_holds_pending_until_apply(monkeypatch):
-    from common.datatype import Location, RouteUpdateGroup, VehicleRouteUpdate
-    import swmdcvrptw.mtdvrptw as mtd
+def test_handle_with_updates_holds_pending_until_apply():
+    from dataclasses import replace
 
-    cpn, marking, context = _build()
-    route = _route(
-        "v1",
-        "c1",
-        leave_at=100,
-        locs=[{"id": "c2", "leave_at": 200}, {"id": "depot", "leave_at": 300}],
-    )
-    marking.set_tokens("main.CurrentRoutes", [[route]])
-    marking.set_tokens("main.Map", [[{"from": "c1", "to": "c2", "e_time": 10, "e_dist": 2}]])
-    dcr = {"_$1": {"c_id": "cX", "r_time": 50, "overflow": False}, "_$2": 1}
-    marking.set_tokens("dynamic_algorithm.InProgress", [dcr])
-    marking.global_clock = 60
+    from common.datatype import Location, RouteUpdateGroup, VehicleRouteUpdate
+    from dynamic.routes_dynamic import apply_route_update
+    from swmdcvrptw.mtdvrptw import NetConfig
 
     fake_group = RouteUpdateGroup(
         updates=[
@@ -203,9 +193,30 @@ def test_handle_with_updates_holds_pending_until_apply(monkeypatch):
         ],
         related_requests=[],
     )
-    monkeypatch.setattr(mtd, "handle_dynamic_request", lambda *a, **k: fake_group)
-    # Action closed over build-time name; patch in context env used by rebound action.
-    context.env["handle_dynamic_request"] = lambda *a, **k: fake_group
+
+    class StubDynamic:
+        def handle(self, requests, routes, city_map):
+            return fake_group
+
+        def apply(self, routes, group):
+            return apply_route_update(routes, group)
+
+    config = replace(
+        NetConfig.from_defaults(),
+        dynamic_algorithm=StubDynamic(),
+    )
+    cpn, marking, context = _build(config=config)
+    route = _route(
+        "v1",
+        "c1",
+        leave_at=100,
+        locs=[{"id": "c2", "leave_at": 200}, {"id": "depot", "leave_at": 300}],
+    )
+    marking.set_tokens("main.CurrentRoutes", [[route]])
+    marking.set_tokens("main.Map", [[{"from": "c1", "to": "c2", "e_time": 10, "e_dist": 2}]])
+    dcr = {"_$1": {"c_id": "cX", "r_time": 50, "overflow": False}, "_$2": 1}
+    marking.set_tokens("dynamic_algorithm.InProgress", [dcr])
+    marking.global_clock = 60
 
     cpn.fire_transition(
         cpn.get_transition_by_name("dynamic_algorithm.DynamicRequestHandle"),
@@ -227,6 +238,17 @@ def test_handle_with_updates_holds_pending_until_apply(monkeypatch):
     )
     assert _tokens(marking, "dynamic_algorithm.PendingCurrentRoutes") == []
     assert len(_tokens(marking, "main.CurrentRoutes")) == 1
+
+
+def test_dynamic_handle_delay_from_net_config():
+    from dataclasses import replace
+
+    from swmdcvrptw.mtdvrptw import NetConfig
+
+    config = replace(NetConfig.from_defaults(), dynamic_handle_delay=45)
+    cpn, _marking, _ctx = _build(config=config)
+    t = cpn.get_transition_by_name("dynamic_algorithm.DynamicRequestHandle")
+    assert t.transition_delay == 45
 
 
 def test_handle_ignore_restores_current_routes():

@@ -41,7 +41,7 @@
       "x": -652,
       "y": -272
     },
-    "main.ModelMeta": {
+    "main.BatchVehicleIds": {
       "x": 107,
       "y": -173
     },
@@ -141,21 +141,13 @@
       "x": -1463,
       "y": -197
     },
-    "scheduler.HorizonBegin": {
-      "x": 1280,
-      "y": 377
-    },
     "scheduler.RunStart": {
       "x": 330,
       "y": 1040
     },
-    "scheduler.DynamicRequestPermit": {
+    "scheduler.DynamicKick": {
       "x": 940,
       "y": 556
-    },
-    "scheduler.BatchTrainPermit": {
-      "x": 1292,
-      "y": 858
     },
     "scheduler.DisableToken": {
       "x": 835,
@@ -293,15 +285,7 @@
       "x": 1277,
       "y": 186
     },
-    "scheduler.Enable": {
-      "x": 1284,
-      "y": 556
-    },
-    "scheduler.AddToken1": {
-      "x": 652,
-      "y": 877
-    },
-    "scheduler.AddToken2": {
+    "scheduler.DynamicPeriod": {
       "x": 577,
       "y": 560
     },

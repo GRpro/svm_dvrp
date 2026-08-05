@@ -11,7 +11,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Sequence
 
 from cpnpy.cpn.colorsets import ColorSetParser
@@ -23,6 +23,7 @@ from common.datatype import (
     DynamicClientRequests,
     Location,
     Locations,
+    Map,
     RouteKey,
     RouteMetadata,
     RouteUpdateGroup,
@@ -31,8 +32,14 @@ from common.datatype import (
     VehicleRouteUpdate,
     VehicleState,
 )
-from dynamic.routes_dynamic import apply_route_update, handle_dynamic_request
 from setup import DYNAMIC_ALGORITHM_ENABLED, SERVICE_SECONDS, UNLOAD_SECONDS
+from swmdcvrptw.algorithms import (
+    BatchAlgorithm,
+    DefaultDynamicAlgorithm,
+    DynamicAlgorithm,
+    PretrainedBatchAlgorithm,
+    default_batch_algorithm,
+)
 from swmdcvrptw.sim_user import (
     P_HIGH_0,
     P_HIGH_1,
@@ -49,7 +56,6 @@ from swmdcvrptw.sim_user import (
     parse_partition_timed_ms,
     parse_route_line,
     parse_vehicle_id_ms,
-    read_batch_routes_from_file,
     sensor_measure_period,
     update_client_states,
     update_route_map,
@@ -94,7 +100,8 @@ class NetConfig:
     load_client_states: Callable[[int], Sequence[Any]]
     load_route_partitions: Callable[[], Sequence[Token]]
     load_route_states: Callable[[int], Sequence[Any]]
-    load_batch_routes: Callable[[], Sequence[VehicleRoute]]
+    batch_algorithm: BatchAlgorithm = field(default_factory=default_batch_algorithm)
+    dynamic_algorithm: DynamicAlgorithm = field(default_factory=DefaultDynamicAlgorithm)
     vehicle_cap_max: int = vehicle_cap_max
     client_cap_full: int = client_cap_full
     client_cap_overflow: int = client_cap_overflow
@@ -105,6 +112,8 @@ class NetConfig:
     dynamic_retry_enabled: bool = False
     # Run horizon (sim seconds) for HorizonEnd / Disable; default is one week.
     horizon_seconds: int = 604800
+    # Transition delay (sim seconds) on DynamicRequestHandle.
+    dynamic_handle_delay: int = 120
     service_seconds: int = SERVICE_SECONDS
     unload_seconds: int = UNLOAD_SECONDS
     p_high_0: int = P_HIGH_0
@@ -137,6 +146,8 @@ class NetConfig:
         cls,
         *,
         batch_routes_path: str | Path | None = None,
+        batch_algorithm: BatchAlgorithm | None = None,
+        dynamic_algorithm: DynamicAlgorithm | None = None,
         vehicle_cap_max: int = vehicle_cap_max,
         client_cap_full: int = client_cap_full,
         client_cap_overflow: int = client_cap_overflow,
@@ -144,6 +155,7 @@ class NetConfig:
         dynamic_enabled: bool = DYNAMIC_ALGORITHM_ENABLED,
         dynamic_retry_enabled: bool = False,
         horizon_seconds: int = 604800,
+        dynamic_handle_delay: int = 120,
         service_seconds: int = SERVICE_SECONDS,
         unload_seconds: int = UNLOAD_SECONDS,
         p_high_0: int = P_HIGH_0,
@@ -156,10 +168,14 @@ class NetConfig:
         """File-backed loaders from ``swmdcvrptw.sim_user`` paths, with overridable knobs."""
         import swmdcvrptw.sim_user as sim_user
 
-        if batch_routes_path is not None:
-            routes_path = str(batch_routes_path)
-        else:
-            routes_path = sim_user.input_path_batch_routes()
+        if batch_algorithm is None:
+            if batch_routes_path is not None:
+                routes_path = str(batch_routes_path)
+            else:
+                routes_path = sim_user.input_path_batch_routes()
+            batch_algorithm = PretrainedBatchAlgorithm.from_path(routes_path)
+        if dynamic_algorithm is None:
+            dynamic_algorithm = DefaultDynamicAlgorithm()
 
         return cls(
             load_clients=lambda: _load_values(
@@ -181,7 +197,8 @@ class NetConfig:
             load_route_states=lambda partition: _load_values(
                 sim_user.input_path_map(partition), parse_route_line
             ),
-            load_batch_routes=lambda: read_batch_routes_from_file(routes_path),
+            batch_algorithm=batch_algorithm,
+            dynamic_algorithm=dynamic_algorithm,
             vehicle_cap_max=vehicle_cap_max,
             client_cap_full=client_cap_full,
             client_cap_overflow=client_cap_overflow,
@@ -189,6 +206,7 @@ class NetConfig:
             dynamic_enabled=dynamic_enabled,
             dynamic_retry_enabled=dynamic_retry_enabled,
             horizon_seconds=horizon_seconds,
+            dynamic_handle_delay=dynamic_handle_delay,
             service_seconds=service_seconds,
             unload_seconds=unload_seconds,
             p_high_0=p_high_0,
@@ -265,7 +283,6 @@ def build_net(user_code, config: NetConfig):
     colset SERVED_CLIENT = record v_id: VEHICLE_ID * c_id: CLIENT * cap: INTINF * overflow: BOOL * done: BOOL;
     colset SERVED_CLIENTS = list SERVED_CLIENT;
     colset DRIVE_STATE = record served_c:SERVED_CLIENTS * free_vehicle:VEHICLE_STATES * unload_vehicle:VEHICLE_STATES * c_req:CLIENT_REQUESTS * vrs:VEHICLE_ROUTES * s_loc: STRING * e_loc: STRING * s_time:TIME * e_time:TIME * dist: INT * c_sts: CLIENT_STATES;
-    colset MODEL_META = record v_ids: VEHICLE_IDS;
     colset DYNAMIC_CLIENT_REQUEST = product CLIENT_REQUEST * INT timed;
     colset DYNAMIC_CLIENT_REQUESTS = list DYNAMIC_CLIENT_REQUEST;
     colset VEHICLE_ROUTE_UPDATE = record v_id: VEHICLE_ID * after_loc: LOCATION * updated_locs: LOCATIONS * expected_version: INT;
@@ -284,10 +301,6 @@ def build_net(user_code, config: NetConfig):
 
     context = EvaluationContext(user_code=user_code)
     context.env["Token"] = Token
-    # Actions look up names in EvaluationContext.env (cpnpy rebinds __globals__).
-    # Solvers live in dynamic.routes_dynamic, not sim_user — inject them here.
-    context.env["handle_dynamic_request"] = handle_dynamic_request
-    context.env["apply_route_update"] = apply_route_update
     config.bind_to_env(context.env)
     global_marking = context.install_global_marking()
 
@@ -319,8 +332,9 @@ def build_net(user_code, config: NetConfig):
     cpn.add_place(place_objs['main.Map'])
     place_objs['main.Route'] = Place('main.Route', colorsets['ROUTE'])
     cpn.add_place(place_objs['main.Route'])
-    place_objs['main.ModelMeta'] = Place('main.ModelMeta', colorsets['MODEL_META'])
-    cpn.add_place(place_objs['main.ModelMeta'])
+    # Remaining batch vehicle ids for the finish join (WriteInput → FinishVehicleRoute → RoutesFinished).
+    place_objs['main.BatchVehicleIds'] = Place('main.BatchVehicleIds', colorsets['VEHICLE_IDS'])
+    cpn.add_place(place_objs['main.BatchVehicleIds'])
     place_objs['main.BatchTrainEnabled'] = Place('main.BatchTrainEnabled', colorsets['E'])
     cpn.add_place(place_objs['main.BatchTrainEnabled'])
     place_objs['main.DynamicRequestEnabled'] = Place('main.DynamicRequestEnabled', colorsets['E'])
@@ -387,15 +401,12 @@ def build_net(user_code, config: NetConfig):
     cpn.add_place(place_objs['init_clients.Init'])
     place_objs['init_vehicles.Init'] = Place('init_vehicles.Init', colorsets['E'])
     cpn.add_place(place_objs['init_vehicles.Init'])
-    place_objs['scheduler.HorizonBegin'] = Place('scheduler.HorizonBegin', colorsets['TOKEN'])
-    cpn.add_place(place_objs['scheduler.HorizonBegin'])
-    place_objs['scheduler.DynamicRequestPermit'] = Place('scheduler.DynamicRequestPermit', colorsets['TOKEN'])
-    cpn.add_place(place_objs['scheduler.DynamicRequestPermit'])
     # One-shot week-start token (not a multi-period counter).
     place_objs['scheduler.RunStart'] = Place('scheduler.RunStart', colorsets['TOKEN'])
     cpn.add_place(place_objs['scheduler.RunStart'])
-    place_objs['scheduler.BatchTrainPermit'] = Place('scheduler.BatchTrainPermit', colorsets['TOKEN'])
-    cpn.add_place(place_objs['scheduler.BatchTrainPermit'])
+    # Bridges StartRun → DynamicPeriod (Petri nets cannot arc transition→transition).
+    place_objs['scheduler.DynamicKick'] = Place('scheduler.DynamicKick', colorsets['TOKEN'])
+    cpn.add_place(place_objs['scheduler.DynamicKick'])
     place_objs['scheduler.DisableToken'] = Place('scheduler.DisableToken', colorsets['TOKEN'])
     cpn.add_place(place_objs['scheduler.DisableToken'])
     place_objs['scheduler.HorizonEndToken'] = Place('scheduler.HorizonEndToken', colorsets['TOKEN'])
@@ -600,14 +611,12 @@ def build_net(user_code, config: NetConfig):
     cpn.add_transition(trans_objs['execute_route.CancelPendingClient'])
     def action_finish_vehicle_route(inp, out):
         v = inp.v
-        mm_batch = inp.mm_batch
-        out.mm_batch1 = {
-            "v_ids": [v_id for v_id in mm_batch["v_ids"] if v_id != v["id"]]
-        }
+        v_ids = inp.v_ids
+        out.v_ids1 = [v_id for v_id in v_ids if v_id != v["id"]]
 
     trans_objs['execute_route.FinishVehicleRoute'] = Transition(name='execute_route.FinishVehicleRoute',
                                                                 guard=None,
-                                                                variables=['v', 'mm_batch'],
+                                                                variables=['v', 'v_ids'],
                                                                 action=action_finish_vehicle_route,
                                                                 priority=P_LOW,
                                                                 transition_delay=0)
@@ -618,8 +627,8 @@ def build_net(user_code, config: NetConfig):
     # past week end.
     trans_objs['execute_route.RoutesFinished'] = Transition(
         name='execute_route.RoutesFinished',
-        guard='len(mm_batch["v_ids"]) == 0',
-        variables=['mm_batch'],
+        guard='len(v_ids) == 0',
+        variables=['v_ids'],
         action=None,
         transition_delay=0,
     )
@@ -676,11 +685,18 @@ def build_net(user_code, config: NetConfig):
         out.r1 = new_r
         out.t = drive_delay
 
-    trans_objs['execute_route.Drive'] = Transition(name='execute_route.Drive', guard=None,
-                                                   variables=['r', 'vrs', 'rts'],
-                                                   action=action_drive,
-                                                   priority=P_NORMAL,
-                                                   transition_delay=0)
+    trans_objs['execute_route.Drive'] = Transition(
+        name='execute_route.Drive',
+        guard=(
+            'len(r["_$2"]) > 0 and any('
+            'rt["from"] == r["_$1"]["loc"]["id"] and rt["to"] == r["_$2"][0]["id"] '
+            'for rt in rts)'
+        ),
+        variables=['r', 'vrs', 'rts'],
+        action=action_drive,
+        priority=P_NORMAL,
+        transition_delay=0,
+    )
     cpn.add_transition(trans_objs['execute_route.Drive'])
     def action_unload(inp, out):
         r = inp.r
@@ -752,7 +768,9 @@ def build_net(user_code, config: NetConfig):
             map_routes[key] = meta
         city_map = Map(map_routes)
         
-        result = handle_dynamic_request(dynamic_client_requests, vehicle_routes, city_map)
+        result = config.dynamic_algorithm.handle(
+            dynamic_client_requests, vehicle_routes, city_map
+        )
         
         if result is None:
             res_obj = {
@@ -782,7 +800,7 @@ def build_net(user_code, config: NetConfig):
         guard='len(vrs) > 0 and dcr["_$2"] <= 3',
         variables=['dcr', 'vrs', 'rts'],
         action=action_dynamic_algorithm_dynamic_request_handle,
-        transition_delay=120,
+        transition_delay=config.dynamic_handle_delay,
     )
     cpn.add_transition(trans_objs['dynamic_algorithm.DynamicRequestHandle'])
     def action_dynamic_algorithm_apply_route_update(inp, out):
@@ -809,7 +827,7 @@ def build_net(user_code, config: NetConfig):
         rug_obj = RouteUpdateGroup(updates=updates, related_requests=related_requests)
         
         # solver call
-        result = apply_route_update(vehicle_routes, rug_obj)
+        result = config.dynamic_algorithm.apply(vehicle_routes, rug_obj)
         
         # Result is RouteUpdateResult record: (VEHICLE_ROUTES * DYNAMIC_CLIENT_REQUESTS)
         out.vrs1 = vehicle_routes_to_tokens(result.vehicle_routes.vehicle_routes)
@@ -883,7 +901,7 @@ def build_net(user_code, config: NetConfig):
     def action_write_input(inp, out):
         vehicle_ids_set = set(inp.v_ids)
         vr_objs = [
-            vr for vr in config.load_batch_routes()
+            vr for vr in config.batch_algorithm.load_routes()
             if vr.state.vehicle_id in vehicle_ids_set
         ]
         out.r0 = vehicle_routes_to_timed_tokens(vr_objs)
@@ -909,21 +927,22 @@ def build_net(user_code, config: NetConfig):
                                                          transition_delay=0)
     cpn.add_transition(trans_objs['execute_route.WaitAtDepot'])
     # One-shot: kick off the single scheduled run (no period counter).
+    # Fans out to BatchTrainEnabled (WriteInput fuse), DynamicKick→DynamicPeriod,
+    # and HorizonEndToken (CompleteHorizon).
     trans_objs['scheduler.StartRun'] = Transition(name='scheduler.StartRun', guard=None,
                                                    variables=['tok'],
                                                    action=None,
                                                    priority=P_LOW,
                                                    transition_delay=0)
     cpn.add_transition(trans_objs['scheduler.StartRun'])
-    trans_objs['scheduler.Enable'] = Transition(name='scheduler.Enable', guard=None, variables=['tok'], action=None,
-                                                transition_delay=0)
-    cpn.add_transition(trans_objs['scheduler.Enable'])
-    trans_objs['scheduler.AddToken1'] = Transition(name='scheduler.AddToken1', guard=None, variables=['tok'],
-                                                   action=None, transition_delay=0)
-    cpn.add_transition(trans_objs['scheduler.AddToken1'])
-    trans_objs['scheduler.AddToken2'] = Transition(name='scheduler.AddToken2', guard=None, variables=['tok'],
-                                                   action=None, transition_delay=0)
-    cpn.add_transition(trans_objs['scheduler.AddToken2'])
+    trans_objs['scheduler.DynamicPeriod'] = Transition(
+        name='scheduler.DynamicPeriod',
+        guard=None,
+        variables=['tok'],
+        action=None,
+        transition_delay=0,
+    )
+    cpn.add_transition(trans_objs['scheduler.DynamicPeriod'])
     trans_objs['scheduler.Disable'] = Transition(name='scheduler.Disable', guard=None, variables=['tok', 'i'],
                                                  action=None, transition_delay=0)
     cpn.add_transition(trans_objs['scheduler.Disable'])
@@ -1028,14 +1047,14 @@ def build_net(user_code, config: NetConfig):
     cpn.add_arc(
         Arc(source=place_objs['execute_route.FinishedRoute'], target=trans_objs['execute_route.FinishVehicleRoute'],
             expression='v'))
-    cpn.add_arc(Arc(source=place_objs['main.ModelMeta'], target=trans_objs['execute_route.FinishVehicleRoute'],
-                    expression='mm_batch'))
+    cpn.add_arc(Arc(source=place_objs['main.BatchVehicleIds'], target=trans_objs['execute_route.FinishVehicleRoute'],
+                    expression='v_ids'))
     cpn.add_arc(Arc(source=trans_objs['execute_route.FinishVehicleRoute'], target=place_objs['main.FreeVehicle'],
                     expression='v["id"]'))
-    cpn.add_arc(Arc(source=trans_objs['execute_route.FinishVehicleRoute'], target=place_objs['main.ModelMeta'],
-                    expression='mm_batch1'))
-    cpn.add_arc(Arc(source=place_objs['main.ModelMeta'], target=trans_objs['execute_route.RoutesFinished'],
-                    expression='mm_batch'))
+    cpn.add_arc(Arc(source=trans_objs['execute_route.FinishVehicleRoute'], target=place_objs['main.BatchVehicleIds'],
+                    expression='[v_ids1]'))
+    cpn.add_arc(Arc(source=place_objs['main.BatchVehicleIds'], target=trans_objs['execute_route.RoutesFinished'],
+                    expression='v_ids'))
     cpn.add_arc(
         Arc(
             source=trans_objs['execute_route.RoutesFinished'],
@@ -1191,31 +1210,24 @@ def build_net(user_code, config: NetConfig):
                     expression='[cs]'))
     cpn.add_arc(Arc(source=trans_objs['batch_algorithm.WriteInput'], target=place_objs['main.AvailableVehicles'],
                     expression='[v_ids]'))
-    cpn.add_arc(Arc(source=trans_objs['batch_algorithm.WriteInput'], target=place_objs['main.ModelMeta'],
-                    expression='{"v_ids": v_ids}'))
+    cpn.add_arc(Arc(source=trans_objs['batch_algorithm.WriteInput'], target=place_objs['main.BatchVehicleIds'],
+                    expression='v_ids'))
     cpn.add_arc(Arc(source=trans_objs['batch_algorithm.WriteInput'], target=place_objs['main.PendingVehicleRoute'],
                     expression='r0'))
     cpn.add_arc(
         Arc(source=place_objs['scheduler.RunStart'], target=trans_objs['scheduler.StartRun'], expression='tok'))
-    cpn.add_arc(
-        Arc(source=trans_objs['scheduler.StartRun'], target=place_objs['scheduler.HorizonBegin'], expression='tok'))
     cpn.add_arc(Arc(source=trans_objs['scheduler.StartRun'], target=place_objs['scheduler.HorizonEndToken'],
                     expression='tok@+horizon_seconds'))
+    # One-shot WriteInput fuse (consumed, never returned).
     cpn.add_arc(
-        Arc(source=place_objs['scheduler.HorizonBegin'], target=trans_objs['scheduler.Enable'], expression='tok'))
-    cpn.add_arc(Arc(source=trans_objs['scheduler.Enable'], target=place_objs['scheduler.BatchTrainPermit'],
-                    expression='tok@+0'))
-    cpn.add_arc(Arc(source=trans_objs['scheduler.Enable'], target=place_objs['scheduler.DynamicRequestPermit'],
-                    expression='tok@+0'))
-    cpn.add_arc(Arc(source=place_objs['scheduler.BatchTrainPermit'], target=trans_objs['scheduler.AddToken1'],
-                    expression='tok'))
+        Arc(source=trans_objs['scheduler.StartRun'], target=place_objs['main.BatchTrainEnabled'], expression='tok'))
     cpn.add_arc(
-        Arc(source=trans_objs['scheduler.AddToken1'], target=place_objs['main.BatchTrainEnabled'], expression='tok'))
-    cpn.add_arc(Arc(source=place_objs['scheduler.DynamicRequestPermit'], target=trans_objs['scheduler.AddToken2'],
+        Arc(source=trans_objs['scheduler.StartRun'], target=place_objs['scheduler.DynamicKick'], expression='tok'))
+    cpn.add_arc(
+        Arc(source=place_objs['scheduler.DynamicKick'], target=trans_objs['scheduler.DynamicPeriod'], expression='tok'))
+    cpn.add_arc(Arc(source=trans_objs['scheduler.DynamicPeriod'], target=place_objs['main.DynamicRequestEnabled'],
                     expression='tok'))
-    cpn.add_arc(Arc(source=trans_objs['scheduler.AddToken2'], target=place_objs['main.DynamicRequestEnabled'],
-                    expression='tok'))
-    cpn.add_arc(Arc(source=trans_objs['scheduler.AddToken2'], target=place_objs['scheduler.DisableToken'],
+    cpn.add_arc(Arc(source=trans_objs['scheduler.DynamicPeriod'], target=place_objs['scheduler.DisableToken'],
                     expression='tok@+horizon_seconds'))
     cpn.add_arc(
         Arc(source=place_objs['main.DynamicRequestEnabled'], target=trans_objs['scheduler.Disable'], expression='i'))
@@ -1238,7 +1250,7 @@ def build_net(user_code, config: NetConfig):
     marking.set_tokens('metrics.ClientRequestSensor', [[]])
     marking.set_tokens('metrics.HandledDynamicRequests', [[]])
     # marking.set_tokens('main.Route', [''])
-    # marking.set_tokens('main.ModelMeta', ['', ''])
+    # marking.set_tokens('main.BatchVehicleIds', [[]])
     # marking.set_tokens('main.BatchTrainEnabled', ['', ''])
     # marking.set_tokens('main.DynamicRequestEnabled', ['', ''])
     # marking.set_tokens('main.SensorScheduler', [''])

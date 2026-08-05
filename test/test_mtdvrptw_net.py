@@ -35,13 +35,18 @@ def test_build_net_passes_validation():
     raise_if_invalid_net(cpn, marking)
 
 
-def test_build_net_injects_dynamic_solvers_into_context_env():
-    """Regression: actions rebound to env; solvers must not live only on mtdvrptw."""
-    from dynamic.routes_dynamic import apply_route_update, handle_dynamic_request
+def test_build_net_uses_config_algorithms_not_context_env():
+    """Algorithms come from NetConfig; actions close over config, not env keys."""
+    from swmdcvrptw.algorithms import DefaultDynamicAlgorithm, PretrainedBatchAlgorithm
+    from swmdcvrptw.mtdvrptw import NetConfig
+
+    config = NetConfig.from_defaults()
+    assert isinstance(config.batch_algorithm, PretrainedBatchAlgorithm)
+    assert isinstance(config.dynamic_algorithm, DefaultDynamicAlgorithm)
 
     _cpn, _marking, context = _build_net(_load_global_module())
-    assert context.env["handle_dynamic_request"] is handle_dynamic_request
-    assert context.env["apply_route_update"] is apply_route_update
+    assert "handle_dynamic_request" not in context.env
+    assert "apply_route_update" not in context.env
 
 
 def test_initial_marking_places_exist_in_net():
@@ -57,12 +62,12 @@ def test_initial_marking_places_exist_in_net():
     [
         (
             "execute_route.RoutesFinished",
-            {"mm_batch": {"v_ids": []}},
+            {"v_ids": []},
             True,
         ),
         (
             "execute_route.RoutesFinished",
-            {"mm_batch": {"v_ids": [1]}},
+            {"v_ids": [1]},
             False,
         ),
         (
@@ -147,6 +152,18 @@ def test_build_net_has_no_env_metric_collectors():
     assert len(sensor) == 1
     assert sensor[0].value == []
     assert _cpn.get_transition_by_name("scheduler.CompleteHorizon") is not None
+    assert _cpn.get_transition_by_name("scheduler.DynamicPeriod") is not None
+    assert _cpn.get_place_by_name("scheduler.DynamicKick") is not None
+    for gone in (
+        "scheduler.HorizonBegin",
+        "scheduler.BatchTrainPermit",
+        "scheduler.DynamicRequestPermit",
+        "scheduler.Enable",
+        "scheduler.AddToken1",
+        "scheduler.AddToken2",
+    ):
+        assert _cpn.get_place_by_name(gone) is None
+        assert _cpn.get_transition_by_name(gone) is None
     assert _cpn.get_place_by_name("metrics.DriveRoute") is None
 
 
@@ -212,7 +229,7 @@ def test_routes_finished_deposits_at_current_clock_not_doubled():
     cpn, marking, context = _build_net(_load_global_module())
     clock = 530_391
     marking.global_clock = clock
-    marking.set_tokens("main.ModelMeta", [{"v_ids": []}])
+    marking.set_tokens("main.BatchVehicleIds", [[]])
 
     transition = cpn.get_transition_by_name("execute_route.RoutesFinished")
     cpn.fire_transition(transition, marking, context)

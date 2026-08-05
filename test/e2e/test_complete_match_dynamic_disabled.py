@@ -18,6 +18,7 @@ from cpnpy.cpn.cpn_imp import Token
 from common.datatype import Location, Locations, VehicleRoute, VehicleState
 from metric.bundle import normalize_metric_bundle
 from setup import VEHICLE_TRUNK_CAPACITY
+from swmdcvrptw.algorithms import FixedBatchAlgorithm
 from swmdcvrptw.mtdvrptw import NetConfig
 from test.e2e.runner import (
     client_state,
@@ -136,7 +137,7 @@ def _ideal_case_config() -> NetConfig:
         load_client_states=lambda partition: list(states_by_partition[int(partition)]),
         load_route_partitions=lambda: [Token(0, 0)],
         load_route_states=lambda _partition: list(edges),
-        load_batch_routes=lambda: [route],
+        batch_algorithm=FixedBatchAlgorithm.from_routes([route]),
         dynamic_enabled=False,
     )
 

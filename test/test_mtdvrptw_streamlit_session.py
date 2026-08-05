@@ -147,7 +147,7 @@ def test_reset_marking_restores_week_start():
 
 
 def test_start_week_emits_period_begin_and_end_gate():
-    """StartRun is a one-shot kickoff: HorizonBegin now, HorizonEndToken at horizon end."""
+    """StartRun fans out: BatchTrainEnabled, DynamicKick, HorizonEndToken at horizon end."""
     from run_streamlit import get_or_build_runtime_for_streamlit
 
     sim_user = _load_sim_user()
@@ -159,11 +159,19 @@ def test_start_week_emits_period_begin_and_end_gate():
     start = next(t for t in cpn.transitions if t.name == "scheduler.StartRun")
     cpn.fire_transition(start, marking, context)
     assert len(marking.get_multiset("scheduler.RunStart").tokens) == 0
-    assert marking.get_multiset("scheduler.HorizonBegin").tokens[0].value == 1
+    assert marking.get_multiset("main.BatchTrainEnabled").tokens[0].value == 1
+    assert marking.get_multiset("scheduler.DynamicKick").tokens[0].value == 1
     end_toks = marking.get_multiset("scheduler.HorizonEndToken").tokens
     assert len(end_toks) == 1
     assert end_toks[0].value == 1
     assert end_toks[0].timestamp >= 604800
+
+    dyn = next(t for t in cpn.transitions if t.name == "scheduler.DynamicPeriod")
+    cpn.fire_transition(dyn, marking, context)
+    assert marking.get_multiset("main.DynamicRequestEnabled").tokens[0].value == 1
+    disable_toks = marking.get_multiset("scheduler.DisableToken").tokens
+    assert len(disable_toks) == 1
+    assert disable_toks[0].timestamp >= 604800
 
 
 def test_legacy_session_keys_do_not_rehydrate_as_runtime():
