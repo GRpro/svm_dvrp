@@ -15,10 +15,10 @@ import pm4py
 from cpnpy.cpn.cpn_imp import Token
 
 from common.datatype import Location, Locations, VehicleRoute, VehicleState
-from metric.bundle import normalize_metric_bundle
-from setup import VEHICLE_TRUNK_CAPACITY
+from test.metric_bundle_helpers import normalize_metric_bundle
 from swmdcvrptw.algorithms import FixedBatchAlgorithm
 from swmdcvrptw.mtdvrptw import NetConfig
+from swmdcvrptw.sim_user import vehicle_cap_max as VEHICLE_TRUNK_CAPACITY
 from test.e2e.runner import (
     MAP_EDGE,
     client_state,

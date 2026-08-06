@@ -1,0 +1,11 @@
+vehicle_id,location,event,time
+v1,depot,finished_drive,0
+v1,depot,depot,0
+v1,depot,finished_wait,0
+v1,c1,finished_drive,100
+v1,c1,serve,280
+v1,c1,finished_wait,280
+v1,unload,finished_drive,380
+v1,unload,unload,740
+v1,unload,finished_wait,740
+v1,depot,finished_drive,840

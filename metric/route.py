@@ -1,12 +1,16 @@
-import os
+import argparse
+import sys
+from pathlib import Path
 
 import pandas as pd
-import numpy as np
 from statistics import mean, median, stdev
-from collections import defaultdict
 
-def compute(path_actual=os.path.join(os.path.pardir, 'simulate', 'metric', 'metric_vehicle_states.csv'),
-            path_expected=os.path.join(os.path.pardir, 'simulate', 'metric', 'metric_vehicle_states_expected.csv')):
+from swmdcvrptw.simulation_paths import SimulationPaths, parse_cli_root
+
+_REPO = Path(__file__).resolve().parents[1]
+
+
+def compute(path_actual, path_expected):
     # Load the data
     actual_df = pd.read_csv(path_actual)
     expected_df = pd.read_csv(path_expected)
@@ -114,6 +118,48 @@ def compute(path_actual=os.path.join(os.path.pardir, 'simulate', 'metric', 'metr
             print("  Std Dev: N/A")
 
 
-if __name__ == '__main__':
-    period = 1
-    compute(period)
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Vehicle lateness/earliness from actual vs expected vehicle-states CSVs"
+    )
+    parser.add_argument(
+        "--actual",
+        type=Path,
+        default=None,
+        help="Actual vehicle-states CSV (default: <root>/metric/metric_vehicle_states.csv)",
+    )
+    parser.add_argument(
+        "--expected",
+        type=Path,
+        default=None,
+        help="Expected vehicle-states CSV (default: <root>/model/metric_vehicle_states_expected.csv)",
+    )
+    parser.add_argument(
+        "--root",
+        type=parse_cli_root,
+        default=None,
+        help="Simulation run root for default paths (default: <repo>/simulate; blank → default)",
+    )
+    args = parser.parse_args(argv)
+    paths = SimulationPaths.from_cli_root(args.root, _REPO)
+    actual = (
+        Path(args.actual)
+        if args.actual is not None
+        else paths.metric_dir / "metric_vehicle_states.csv"
+    )
+    expected = (
+        Path(args.expected)
+        if args.expected is not None
+        else paths.metric_vehicle_states_expected()
+    )
+    missing = [p for p in (actual, expected) if not p.is_file()]
+    if missing:
+        for p in missing:
+            print(f"error: CSV not found: {p}", file=sys.stderr)
+        return 1
+    compute(path_actual=str(actual), path_expected=str(expected))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

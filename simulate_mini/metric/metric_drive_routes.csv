@@ -1,0 +1,4 @@
+vehicle_id,start_loc,end_loc,start_time,end_time,drive_time,drive_distance
+v1,depot,c1,0,100,100,100
+v1,c1,unload,280,380,100,100
+v1,unload,depot,740,840,100,100

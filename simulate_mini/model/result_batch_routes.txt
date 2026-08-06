@@ -1,0 +1,1 @@
+1`({id="v1",cap=0,dist_trvl=0,loc={id="depot",leave_at=0}},[{id="c1",leave_at=100},{id="unload",leave_at=300},{id="depot",leave_at=500}],0)@0

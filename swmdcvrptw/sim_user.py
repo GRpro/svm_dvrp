@@ -1,7 +1,6 @@
 from typing import Tuple
 
 from common.datatype import *
-from setup import DYNAMIC_ALGORITHM_ENABLED
 from swmdcvrptw.simulation_paths import SimulationPaths
 
 
@@ -113,7 +112,7 @@ def output_path_apply_route_update_route_group_update_param_file(t: int) -> str:
 # CONSTANTS
 # ================================================================
 
-dynamic_enabled = DYNAMIC_ALGORITHM_ENABLED
+dynamic_enabled = False
 vehicle_cap_max = 20000
 client_cap_overflow = 5000
 client_cap_full = 4000

@@ -10,12 +10,12 @@ from common.datatype import (
     VehicleRouteUpdate,
 )
 from dynamic.routes_dynamic import apply_route_update
-from setup import VEHICLE_TRUNK_CAPACITY
 from swmdcvrptw.cpn_tokens import (
     dcr_to_token,
     vehicle_route_product_parts,
     vehicle_route_product_token,
 )
+from swmdcvrptw.sim_user import vehicle_cap_max as VEHICLE_TRUNK_CAPACITY
 from test.ssa.harness import (
     batch_route,
     build,

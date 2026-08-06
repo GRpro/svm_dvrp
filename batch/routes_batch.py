@@ -5,7 +5,7 @@ from typing import Dict, List, Tuple, Optional
 import math
 from ortools.sat.python import cp_model
 
-from setup import UNLOAD_SECONDS, SERVICE_SECONDS
+from batch.defaults import UNLOAD_SECONDS, SERVICE_SECONDS
 
 @dataclass
 class ScheduledRoute:

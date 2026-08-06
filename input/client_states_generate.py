@@ -1,6 +1,5 @@
 import argparse
 import csv
-import os
 from typing import Iterable, Dict, Tuple, List, Optional
 
 from common.datatype import ClientContract, get_client_ids, init_client_contracts
@@ -174,8 +173,8 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument(
         "--contracts",
-        default=os.path.join("simulate", "inputs", "client_contracts.csv"),
-        help="Client contracts CSV (default: simulate/inputs/client_contracts.csv)",
+        required=True,
+        help="Client contracts CSV (e.g. routes_config/client_contracts.csv)",
     )
     parser.add_argument(
         "--output",

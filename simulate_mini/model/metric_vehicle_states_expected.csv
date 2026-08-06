@@ -1,0 +1,5 @@
+vehicle_id,location,event,time
+v1,depot,started_drive,0
+v1,c1,started_drive,100
+v1,unload,started_drive,300
+v1,depot,started_drive,500

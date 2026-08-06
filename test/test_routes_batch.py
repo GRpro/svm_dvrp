@@ -1,7 +1,7 @@
 # test_two_stage_mtcvrptw.py
 import pytest
 
-from setup import SERVICE_SECONDS
+from batch.defaults import SERVICE_SECONDS
 
 # Skip if OR-Tools is not installed
 pytest.importorskip("ortools")

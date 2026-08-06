@@ -66,8 +66,8 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument(
         "--output-dir",
-        default="simulate",
-        help="Directory for partition files (default: simulate)",
+        required=True,
+        help="Directory for partition files (the simulation run root)",
     )
     parser.add_argument(
         "--prefix",

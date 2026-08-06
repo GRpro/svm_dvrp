@@ -6,12 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from setup import SERVICE_SECONDS, UNLOAD_SECONDS
 from swmdcvrptw.cpn_tokens import (
     current_routes_find,
     vehicle_route_product_parts,
     vehicle_route_product_token,
 )
+from swmdcvrptw.mtdvrptw import NetConfig
+
+SERVICE_SECONDS = NetConfig.__dataclass_fields__["service_seconds"].default
+UNLOAD_SECONDS = NetConfig.__dataclass_fields__["unload_seconds"].default
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 

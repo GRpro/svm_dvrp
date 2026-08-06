@@ -1,0 +1,6 @@
+1`{from="depot",to="c1",e_dist=100,e_time=100}@0
+1`{from="depot",to="unload",e_dist=100,e_time=100}@0
+1`{from="c1",to="depot",e_dist=100,e_time=100}@0
+1`{from="c1",to="unload",e_dist=100,e_time=100}@0
+1`{from="unload",to="depot",e_dist=100,e_time=100}@0
+1`{from="unload",to="c1",e_dist=100,e_time=100}@0

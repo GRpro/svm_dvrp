@@ -1,16 +1,20 @@
-"""Project metric CSV row payloads from domain OCEL objects/events.
+"""Project metric family rows from domain OCEL objects/events, and export CSVs.
 
 Ignores ``METRIC_*`` object types so the same projector works before and after
-metric collector places are removed. Metrics are an in-memory ``MetricBundle``
-from ``project_all_metrics`` (no CSV write path).
+metric collector places are removed. ``project_all_metrics`` returns an in-memory
+dict of family row lists. ``python -m metric.ocel_project`` writes the matching
+family CSVs under a run root's ``metric/`` directory.
 """
 
 from __future__ import annotations
 
+import argparse
 import ast
+import csv
+import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 from swmdcvrptw.sim_user import (
     client_cap_full,
@@ -18,6 +22,60 @@ from swmdcvrptw.sim_user import (
     update_client_states,
     vehicle_cap_max,
 )
+from swmdcvrptw.simulation_paths import SimulationPaths, parse_cli_root
+
+_REPO = Path(__file__).resolve().parents[1]
+
+# Family → on-disk filename under ``<root>/metric/``.
+FAMILY_CSV_FILES: Dict[str, str] = {
+    "drive_routes": "metric_drive_routes.csv",
+    "vehicle_unloads": "metric_vehicle_unloads.csv",
+    "client_states": "metric_client_states.csv",
+    "vehicle_states": "metric_vehicle_states.csv",
+    "client_served": "metric_client_served.csv",
+}
+
+_FAMILY_ORDER = tuple(FAMILY_CSV_FILES.keys())
+
+# Ordered (csv_column, row_key) pairs — matches analysis-script headers.
+FAMILY_CSV_COLUMNS: Dict[str, List[Tuple[str, str]]] = {
+    "drive_routes": [
+        ("vehicle_id", "v_id"),
+        ("start_loc", "s_loc"),
+        ("end_loc", "e_loc"),
+        ("start_time", "s_time"),
+        ("end_time", "e_time"),
+        ("drive_time", "drive_time"),
+        ("drive_distance", "drive_distance"),
+    ],
+    "vehicle_unloads": [
+        ("vehicle_id", "v_id"),
+        ("dist_traveled", "dist_trvl"),
+        ("unload_time", "u_time"),
+        ("capacity", "cap"),
+    ],
+    "client_states": [
+        ("client_id", "c_id"),
+        ("start_time", "s_time"),
+        ("capacity", "cap"),
+        ("full", "full"),
+        ("overflow", "overflow"),
+    ],
+    "vehicle_states": [
+        ("vehicle_id", "v_id"),
+        ("location", "loc"),
+        ("event", "event"),
+        ("time", "e_time"),
+    ],
+    "client_served": [
+        ("vehicle_id", "v_id"),
+        ("client_id", "c_id"),
+        ("cap", "cap"),
+        ("overflow", "overflow"),
+        ("done", "done"),
+        ("served_time", "s_time"),
+    ],
+}
 
 # Activity → vehicle_state ``event`` (mtdvrptw action append sites).
 VEHICLE_STATE_EVENT_BY_ACTIVITY = {
@@ -383,3 +441,78 @@ def project_all_metrics(
         "vehicle_states": project_vehicle_states(index),
         "client_served": project_client_served(index),
     }
+
+
+def _csv_cell(value: Any) -> Any:
+    if isinstance(value, bool):
+        return str(value)
+    return value
+
+
+def write_family_csvs(
+    metrics: Mapping[str, Sequence[Mapping[str, Any]]],
+    metric_dir: Path | str,
+) -> Dict[str, Path]:
+    """Write each projected family to its standard CSV under ``metric_dir``."""
+    out_dir = Path(metric_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    written: Dict[str, Path] = {}
+    for family in _FAMILY_ORDER:
+        filename = FAMILY_CSV_FILES[family]
+        columns = FAMILY_CSV_COLUMNS[family]
+        path = out_dir / filename
+        fieldnames = [csv_name for csv_name, _ in columns]
+        with path.open("w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            writer.writeheader()
+            for row in metrics.get(family, []):
+                writer.writerow(
+                    {
+                        csv_name: _csv_cell(row[row_key])
+                        for csv_name, row_key in columns
+                    }
+                )
+        written[family] = path
+    return written
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Project OCEL to MetricBundle family CSVs under --metric-dir"
+    )
+    parser.add_argument(
+        "--root",
+        type=parse_cli_root,
+        default=None,
+        help="Simulation run root (default: <repo>/simulate; blank → default)",
+    )
+    parser.add_argument(
+        "--ocel",
+        type=Path,
+        default=None,
+        help="OCEL path (default: <root>/metric/run.jsonocel)",
+    )
+    parser.add_argument(
+        "--metric-dir",
+        type=Path,
+        default=None,
+        help="Directory for family CSV outputs (default: <root>/metric)",
+    )
+    args = parser.parse_args(argv)
+
+    paths = SimulationPaths.from_cli_root(args.root, _REPO)
+    ocel_path = Path(args.ocel) if args.ocel is not None else paths.ocel_path()
+    metric_dir = Path(args.metric_dir) if args.metric_dir is not None else paths.metric_dir
+    if not ocel_path.is_file():
+        print(f"error: OCEL not found: {ocel_path}", file=sys.stderr)
+        return 1
+
+    metrics = project_all_metrics(OcelIndex.from_path(ocel_path))
+    written = write_family_csvs(metrics, metric_dir)
+    for name, rows in metrics.items():
+        print(f"{name}: {len(rows)} rows → {written[name]}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

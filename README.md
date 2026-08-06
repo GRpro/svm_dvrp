@@ -2,31 +2,245 @@
 
 ### Layout
 
+| Path | Role                                                                    |
+|------|-------------------------------------------------------------------------|
+| `batch/` | Batch VRP solver, scheduling, train CLI, validation                     |
+| `dynamic/` | Dynamic request insert / apply                                          |
+| `common/` | Shared datatypes                                                        |
+| `swmdcvrptw/` | Petri-net model (`build_net` + `NetConfig`), tokens, `simulation_paths` |
+| `input/` | Offline data-prep scripts (locations, route/client states)              |
+| `metric/` | OCEL metric projection helpers                                          |
+| `routes_config/` | Batch-train contracts (inputs)                                          |
+| `simulate/` | Default full simulation run root                                        |
+| `simulate_mini/` | One-vehicle sample run root                                             |
+| `run_streamlit.py` | Streamlit visualizer simulator                                          |
+| `run_sim_ocel.py` | Batch simulator, which produces OCEL file                               |
+| `swmdcvrptw/sim_user.py` | CPN user callbacks / path bindings                                      |
+
+### Running experiments
+
+This repo is an in-process Colored Petri Net (CPN) model of a multi-trip dynamic CVRP with time windows (MTDVRPTW) for smart waste collection. You prepare a **run root** (fleet, clients, timed maps, pretrained routes), simulate either interactively (Streamlit) or to an OCEL log (batch), then project and analyze metrics from that log.
+
+Default sample walkthrough uses `simulate_mini/` (one vehicle). The same steps apply to `simulate/` or any custom folder with the same layout. Operator CLIs take `--root`; they do **not** read environment variables for the run folder. Use a shell variable so every command stays consistent:
+
+```bash
+export SIMULATION_ROOT=simulate_mini
+```
+
+#### 1. Install
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+git clone -b add_features https://github.com/GRpro/cpn-py.git ../cpn-py
+pip install -e ../cpn-py
+```
+
+Editable `cpn-py` must be importable from the **`add_features`** branch (adjust the clone path if you keep the sibling elsewhere). See also Development below for tests.
+
+#### 2. Create / prepare the run root
+
+Set `SIMULATION_ROOT` (above). `simulate_mini` already contains clients, vehicles, partitions, and often pretrained `model/` artifacts — walk the steps below so you know what each file is for; re-training is optional when `model/` is already populated.
+
+Under `$SIMULATION_ROOT` you need:
+
 | Path | Role |
 |------|------|
-| `batch/` | Batch VRP solver, scheduling, train CLI, validation |
-| `dynamic/` | Dynamic request insert / apply |
-| `common/` | Shared datatypes |
-| `swmdcvrptw/` | Petri-net model (`build_net` + `NetConfig`), tokens, `simulation_paths` |
-| `input/` | Offline data-prep scripts (locations, route/client states) |
-| `metric/` | OCEL metric projection helpers |
-| `run_streamlit.py` | Streamlit visualizer entry |
-| `run_sim_ocel.py` | Sim + OCEL export entry |
-| `swmdcvrptw/sim_user.py` | CPN user callbacks / path bindings |
-| `setup.py` | Shared timing/capacity constants |
+| `clients.txt`, `vehicles.txt` | Fleet / client init |
+| `route_states_partitions.txt`, `route_states_<p>.txt` | Timed map partitions |
+| `client_states_partitions.txt`, `client_states_<p>.txt` | Timed client-state partitions |
+| `model/result_batch_routes.txt` | Pretrained batch routes |
+| `model/metric_vehicle_states_expected.csv` | Expected vehicle-state overlay (from train) |
+| `metric/run.jsonocel` | Written later by batch simulation |
+
+Batch-train **contracts** live in repo-root `routes_config/` (not under the run root).
+
+##### 2.1 Craft or train routes
+
+Train (reads `routes_config/` + repo location/map inputs; writes under the run root):
+
+```bash
+python -m batch.train_batch_model --root "$SIMULATION_ROOT"
+```
+
+Outputs:
+
+- `$SIMULATION_ROOT/model/result_batch_routes.txt`
+- `$SIMULATION_ROOT/model/metric_vehicle_states_expected.csv`
+
+You may also craft `result_batch_routes.txt` by hand; training (or any write path that calls validation) checks **valid routes**:
+
+- Non-decreasing timestamps per vehicle
+- Each working period shaped `depot … unload depot`
+- Per-period max working time, min rest between periods, max collections
+- Capacity between unloads and no empty unloads (optional min load ratio)
+- Client time windows; optional scheduling windows
+- Service-time floors before client / unload stops
+
+Invalid routes raise `RouteValidationError` with details (`batch/validation.py`).
+
+##### 2.2 Configure the dynamic algorithm
+
+Enable on-demand Accept on the runners:
+
+```bash
+python run_sim_ocel.py --root "$SIMULATION_ROOT" --dynamic
+python run_streamlit.py --root "$SIMULATION_ROOT" --dynamic
+# optional: --dynamic-retry  (RetryUnable for IgnoredUnableToHandle)
+```
+
+Defaults keep `dynamic_enabled=False`. For a **custom solver**, implement `DynamicAlgorithm` (`handle` / `apply`) as in `swmdcvrptw/algorithms.py` (see `DefaultDynamicAlgorithm`), then pass it at the runner call site:
+
+```python
+NetConfig.from_defaults(
+    batch_routes_path=paths.batch_routes(),
+    dynamic_enabled=True,
+    dynamic_algorithm=MyAlgorithm(),
+)
+```
+
+Lifecycle (Accept → Handle → Apply / Skip / Retry) is documented under **Dynamic algorithm** below.
+
+##### 2.3 Other `NetConfig` parameters
+
+Runners call `NetConfig.from_defaults(...)` with pretrained routes (and the dynamic flags above). Other knobs stay at defaults unless you edit the call site (or pass kwargs in tests):
+
+| Knob | Default (approx.) | Meaning |
+|------|-------------------|---------|
+| `horizon_seconds` | 604800 (1 week) | Sim horizon / Disable |
+| `dynamic_handle_delay` | 120 | Sim seconds of Handle planning delay |
+| `vehicle_cap_max` / `client_cap_full` / `client_cap_overflow` | from `sim_user` | Capacity thresholds |
+| `service_seconds` / `unload_seconds` | 180 / 360 | Service durations |
+| `sensor_measure_period` | from `sim_user` | Sensor cadence |
+| `p_high_*` / `p_normal` / `p_low` | priority constants | Transition priorities |
+
+##### 2.4 Prepare `clients.txt` and `vehicles.txt`
+
+CPN-Tools-style timed multiset lines. Example from `simulate_mini`:
+
+```text
+# clients.txt
+1`"c1"@0
+
+# vehicles.txt
+1`"v1"@0
+```
+
+Copy or edit under `$SIMULATION_ROOT/`.
+
+##### 2.5 Client-state partitions
+
+Need `client_states_partitions.txt` plus `client_states_<p>.txt` for each partition id. Craft manually (mirror `simulate_mini`) or use `input/`:
+
+```bash
+# Optional pipeline (paths are examples — point --output-dir at "$SIMULATION_ROOT")
+python -m input.locations_load --input "SWM bins.kml" --output locations.csv
+python -m input.client_states_generate \
+  --locations locations.csv \
+  --contracts routes_config/client_contracts.csv \
+  --output client_states.csv
+python -m input.client_states_partition --input client_states.csv --output-dir "$SIMULATION_ROOT"
+```
+
+Prefer `--contracts routes_config/client_contracts.csv` (repo-root contracts). `--contracts` and partition `--output-dir` have no legacy defaults — pass them explicitly.
+
+##### 2.6 Route-state partitions
+
+Need `route_states_partitions.txt` plus `route_states_<p>.txt`. Craft manually or:
+
+```bash
+python -m input.route_states_download --input locations.csv --output route_states.csv   # needs API_KEY
+python -m input.route_states_partition --input route_states.csv --output-dir "$SIMULATION_ROOT"
+# Optional: expand an existing CPN partition file across more weeks
+python -m input.route_states_sample \
+  --input "$SIMULATION_ROOT/route_states_0.txt" \
+  --output "$SIMULATION_ROOT/route_states_0_sampled.txt"
+```
+
+`route_states_download` requires env `API_KEY` for the map provider. `route_states_sample` reads CPN multiset lines (`.txt`), not the CSV from download.
+
+#### 3. Simulation
+
+##### 3.1 Interactive (Streamlit)
+
+```bash
+python run_streamlit.py --root "$SIMULATION_ROOT"
+python run_streamlit.py --root "$SIMULATION_ROOT" --dynamic
+```
+
+Re-execs under `python -m streamlit run` so the CPN graph component registers. After the UI loads, use **Import graph layout** to restore node positions from a saved JSON (usually the repo-root `graph-layout.json`, or any layout you exported earlier). Fire enabled transitions from the UI; Reset restores the initial marking. Sample monitors are registered in `run_streamlit.py` (Drive / WriteInput); you may modify the visualizer and add more monitors for inspection. **No metrics** are written from Streamlit — use the OCEL path below for analysis.
+
+##### 3.2 Batch simulation → OCEL
+
+```bash
+python run_sim_ocel.py --root "$SIMULATION_ROOT" --seed 0
+# optional: --output "$SIMULATION_ROOT/metric/run.jsonocel"  --dynamic
+```
+
+Default output: `$SIMULATION_ROOT/metric/run.jsonocel`.
+
+#### 4. Analyze metrics
+
+Strict two-step path (analysis never reads OCEL directly):
+
+##### 4.1 Project OCEL → family CSVs
+
+```bash
+python -m metric.ocel_project --root "$SIMULATION_ROOT"
+```
+
+Writes under `$SIMULATION_ROOT/metric/`: `metric_drive_routes.csv`, `metric_vehicle_unloads.csv`, `metric_client_states.csv`, `metric_vehicle_states.csv`, `metric_client_served.csv`.
+
+##### 4.2 Print metrics + route diagram
+
+```bash
+python -m metric.all --root "$SIMULATION_ROOT"
+python -m metric.all --root "$SIMULATION_ROOT" --no-diagram
+```
+
+Requires the five CSVs above **and** `$SIMULATION_ROOT/model/metric_vehicle_states_expected.csv`. Opens a Plotly vehicle-state timeline unless `--no-diagram`.
+
+**What the console blocks mean**
+
+| Family | CSV | Console headers | When to care |
+|--------|-----|-----------------|--------------|
+| Drive | `metric_drive_routes.csv` | `PER-VEHICLE DISTANCE AND TIME METRICS`, `GLOBAL METRICS` | Total/mean hop distance and drive time — fleet effort and travel cost |
+| Unload | `metric_vehicle_unloads.csv` | `Unload Metrics Summary`, counts per vehicle | Distance-to-unload, unload time, load at unload — depot/unload pressure |
+| Client fill | `metric_client_states.csv` | `CLIENT FILL METRICS` (overflow delay / volume) | How long/how much bins exceed overflow thresholds — service quality |
+| Client service | `metric_client_served.csv` | `Client Service Time & Volume Metrics` | Served volume and timing per client — coverage and fairness |
+| Route timing | `metric_vehicle_states.csv` vs expected | `VEHICLE LATENESS`, `VEHICLE EARLINESS`, wait-at-location stats | Drift vs pretrained plan — dynamic inserts and congestion |
+
+Per-family CLIs still work with explicit paths, e.g. `python -m metric.vehicle --csv "$SIMULATION_ROOT/metric/metric_drive_routes.csv"`.
+
+In tests, projection is `metric.ocel_project.project_all_metrics(OcelIndex.from_ocel(...))` (see `test/e2e/runner.py`).
 
 ### Simulation
 
-Primary path is in-process CPN (`cpnpy`), not the historical CPN Tools socket server. Default I/O root is repo `simulate/` (clients, vehicles, partitions, model, ocel, metric).
+Primary path is in-process CPN (`cpnpy`), not the historical CPN Tools socket server. Default I/O root is repo `simulate/` (clients, vehicles, partitions, `model/`, `metric/`). Use `--root` to point any of the operator CLIs at another run folder (for example `simulate_mini`). Prefer the **Running experiments** walkthrough above for a full collaborator path.
+
+**Run-root layout**
+
+| Path under `--root` | Role |
+|---------------------|------|
+| `clients.txt`, `vehicles.txt` | Fleet / client init |
+| `route_states_*`, `client_states_*` | Timed map / client-state partitions |
+| `model/result_batch_routes.txt` | Pretrained batch routes |
+| `model/metric_vehicle_states_expected.csv` | Expected vehicle-state overlay (from train) |
+| `metric/run.jsonocel` | OCEL export from `run_sim_ocel` |
+
+Batch-train contracts live in repo-root `routes_config/` (not under the run root).
 
 **Prerequisites**
 
-1. Install deps and activate the venv (see Development below). Editable `cpn-py` must be importable.
-2. Prepare inputs under `simulate/` (clients, vehicles, client/route state partitions, map edges, etc.).
-3. Produce pretrained batch routes (writes `simulate/model/result_batch_routes.txt`):
+1. Install deps and activate the venv (see Development / Running experiments). Editable `cpn-py` (`add_features`) must be importable.
+2. Prepare inputs under the chosen run root (`export SIMULATION_ROOT=…`).
+3. Produce pretrained batch routes (writes `$SIMULATION_ROOT/model/result_batch_routes.txt` and expected CSV):
 
    ```bash
-   python -m batch.train_batch_model
+   export SIMULATION_ROOT=simulate_mini   # or simulate / custom
+   python -m batch.train_batch_model --root "$SIMULATION_ROOT"
    ```
 
 **OCEL run (batch → file)**
@@ -34,32 +248,44 @@ Primary path is in-process CPN (`cpnpy`), not the historical CPN Tools socket se
 Simulates until deadlock / horizon end and writes an OCEL2 log:
 
 ```bash
-python run_sim_ocel.py
-# optional:
-python run_sim_ocel.py --seed 0
-python run_sim_ocel.py --output /tmp/run.jsonocel
-python run_sim_ocel.py --fixture-root /path/to/simulate_layout
+export SIMULATION_ROOT=simulate
+python run_sim_ocel.py --root "$SIMULATION_ROOT" --seed 0
 ```
 
-Default output: `simulate/ocel/run.jsonocel`.
+Default output: `$SIMULATION_ROOT/metric/run.jsonocel`.
 
 **Streamlit visualizer (step / interactive)**
 
 ```bash
-python run_streamlit.py
+export SIMULATION_ROOT=simulate_mini
+python run_streamlit.py --root "$SIMULATION_ROOT"
+python run_streamlit.py --root "$SIMULATION_ROOT" --dynamic
 ```
 
 This re-execs under `python -m streamlit run` so the CPN graph component registers correctly. Uses the same `build_net(sim_user, NetConfig.from_defaults())` path as the OCEL runner. Fire transitions from the UI; Reset restores the initial marking.
 
 **Metrics from OCEL**
 
-Domain metrics are a `MetricBundle` projected from the OCEL (not written live during Streamlit firing). After an OCEL export:
+Domain metrics are a five-family dict projected from the OCEL (not written live during Streamlit firing). After an OCEL export, run the two-step metrics path:
 
 ```bash
-python -m metric.all
+export SIMULATION_ROOT=simulate_mini   # same root as the OCEL export
+python -m metric.ocel_project --root "$SIMULATION_ROOT"
+python -m metric.all --root "$SIMULATION_ROOT"
+python -m metric.all --root "$SIMULATION_ROOT" --no-diagram
 ```
 
-That loads `simulate/ocel/run.jsonocel`, runs `project_all_metrics`, prints row counts for `drive_routes`, `vehicle_unloads`, `client_states`, `vehicle_states`, and `client_served`, then opens the Plotly vehicle-state timeline in the browser (same as `python -m metric.route_diagram`). Optional golden CSVs under `simulate/metric/` are read-only fixtures for expected overlays / legacy scripts — they are not produced by the sim itself.
+`metric.ocel_project` loads `$SIMULATION_ROOT/metric/run.jsonocel`, projects families, and writes CSVs under `$SIMULATION_ROOT/metric/` (`metric_drive_routes.csv`, …). `metric.all` never reads OCEL: it requires those CSVs (plus `$SIMULATION_ROOT/model/metric_vehicle_states_expected.csv`), runs the five analyzers in-process, then opens the Plotly vehicle-state timeline unless `--no-diagram`. Per-family scripts still accept explicit paths or `--root`:
+
+```bash
+python -m metric.vehicle --csv "$SIMULATION_ROOT/metric/metric_drive_routes.csv"
+python -m metric.unload --root "$SIMULATION_ROOT"
+python -m metric.route \
+  --actual "$SIMULATION_ROOT/metric/metric_vehicle_states.csv" \
+  --expected "$SIMULATION_ROOT/model/metric_vehicle_states_expected.csv"
+```
+
+Train writes the expected vehicle-states CSV under `$SIMULATION_ROOT/model/`.
 
 In tests, the same projection is `metric.ocel_project.project_all_metrics(OcelIndex.from_ocel(...))` (see `test/e2e/runner.py`).
 
@@ -152,15 +378,21 @@ Glossary names for these places and the freeze live in `CONCEPTS.md`. Executable
 
 ### Input data scripts
 
-Each script accepts path flags (defaults match conventional repo filenames). Run from the repo root:
+Each script takes explicit path flags (no hidden `simulate/` defaults for contracts or partition output). Run from the repo root with `$SIMULATION_ROOT` set:
 
 ```bash
+export SIMULATION_ROOT=simulate_mini
 python -m input.locations_load --input "SWM bins.kml" --output locations.csv
 python -m input.route_states_download --input locations.csv --output route_states.csv
-python -m input.route_states_partition --input route_states.csv --output-dir simulate
-python -m input.route_states_sample --input route_states.txt --output route_states_sampled.txt
-python -m input.client_states_generate --locations locations.csv --contracts simulate/inputs/client_contracts.csv --output client_states.csv
-python -m input.client_states_partition --input client_states.csv --output-dir simulate
+python -m input.route_states_partition --input route_states.csv --output-dir "$SIMULATION_ROOT"
+python -m input.route_states_sample \
+  --input "$SIMULATION_ROOT/route_states_0.txt" \
+  --output "$SIMULATION_ROOT/route_states_0_sampled.txt"
+python -m input.client_states_generate \
+  --locations locations.csv \
+  --contracts routes_config/client_contracts.csv \
+  --output client_states.csv
+python -m input.client_states_partition --input client_states.csv --output-dir "$SIMULATION_ROOT"
 ```
 
 ### Development
@@ -169,8 +401,7 @@ python -m input.client_states_partition --input client_states.csv --output-dir s
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-
-git config --global core.autocrlf input
+# Editable cpn-py from branch add_features (see Running experiments §1)
 ```
 
 Run tests from the repo root:

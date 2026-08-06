@@ -19,7 +19,7 @@ from common.datatype import (
     init_collection_windows,
 )
 from batch.routes_batch import ScheduledRoute, create_batch_weekly_routes
-from setup import (
+from batch.defaults import (
     MAX_BATCH_MODEL_COMPUTE_TIME_SEC,
     MAX_UNLOADS_PET_TRIP,
     MAX_VEHICLE_TRIPS,
@@ -49,17 +49,17 @@ def load_batch_scheduling_inputs(
     root = project_root if project_root is not None else _REPO_ROOT
     client_ids = get_client_ids(str(root / "locations.csv"))
 
-    with open(root / "simulate" / "inputs" / "vehicle_contracts.csv", newline="") as csvfile:
+    with open(root / "routes_config" / "vehicle_contracts.csv", newline="") as csvfile:
         vehicle_contracts = VehicleContracts.from_csv_fd(
             csvfile, VEHICLE_TRUNK_CAPACITY
         ).vehicle_contracts
 
     client_contracts = init_client_contracts(
-        str(root / "simulate" / "inputs" / "client_contracts.csv"),
+        str(root / "routes_config" / "client_contracts.csv"),
         client_ids,
     )
     collection_windows = init_collection_windows(
-        str(root / "simulate" / "inputs" / "collection_windows.csv")
+        str(root / "routes_config" / "collection_windows.csv")
     )
 
     with open(root / "route_states.csv", newline="") as csvfile:
@@ -160,13 +160,18 @@ def write_pretrained_batch_routes(
 
 def train_and_write_batch_model(
     project_root: Path | None = None,
+    simulate_root: Path | None = None,
 ) -> List[ScheduledRoute]:
-    """Load inputs, solve for the full fleet, validate, and write pretrained artifacts."""
+    """Load inputs, solve for the full fleet, validate, and write pretrained artifacts.
+
+    Batch contracts are read from ``<project_root>/routes_config/``. Artifacts are
+    written under ``simulate_root`` (default ``<project_root>/simulate``).
+    """
     from swmdcvrptw.simulation_paths import SimulationPaths
 
     root = project_root if project_root is not None else _REPO_ROOT
     refs = load_batch_scheduling_inputs(root)
-    paths = SimulationPaths.default_repo_simulate(root)
+    paths = SimulationPaths.from_cli_root(simulate_root, root)
 
     client_ids = [cc.client_id for cc in refs.client_contracts]
     vehicle_ids = [vc.vehicle_id for vc in refs.vehicle_contracts]

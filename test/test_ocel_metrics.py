@@ -8,7 +8,7 @@ from typing import Any, Dict, Mapping
 
 import pytest
 
-from metric.bundle import METRIC_FAMILY_KEYS, MetricBundle, normalize_metric_bundle
+from test.metric_bundle_helpers import METRIC_FAMILY_KEYS, MetricBundle, normalize_metric_bundle
 from metric.ocel_project import (
     OcelIndex,
     OcelProjectError,
@@ -19,7 +19,7 @@ from metric.ocel_project import (
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-OCEL_RUN = PROJECT_ROOT / "simulate" / "ocel" / "run.jsonocel"
+OCEL_RUN = PROJECT_ROOT / "simulate" / "metric" / "run.jsonocel"
 GOLDEN_DIR = PROJECT_ROOT / "simulate" / "metric"
 
 GOLDEN_FILES = {

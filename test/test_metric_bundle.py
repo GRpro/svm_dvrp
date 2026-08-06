@@ -2,7 +2,7 @@
 
 
 def test_empty_and_normalize_metric_bundle():
-    from metric.bundle import empty_metric_bundle, normalize_metric_bundle
+    from test.metric_bundle_helpers import empty_metric_bundle, normalize_metric_bundle
 
     empty = empty_metric_bundle()
     assert set(empty) == {

@@ -32,7 +32,6 @@ from common.datatype import (
     VehicleRouteUpdate,
     VehicleState,
 )
-from setup import DYNAMIC_ALGORITHM_ENABLED, SERVICE_SECONDS, UNLOAD_SECONDS
 from swmdcvrptw.algorithms import (
     BatchAlgorithm,
     DefaultDynamicAlgorithm,
@@ -106,7 +105,7 @@ class NetConfig:
     client_cap_full: int = client_cap_full
     client_cap_overflow: int = client_cap_overflow
     sensor_measure_period: int = sensor_measure_period
-    dynamic_enabled: bool = DYNAMIC_ALGORITHM_ENABLED
+    dynamic_enabled: bool = False
     # When True, IgnoredUnableToHandle tokens are re-queued to InProgress so
     # attempt counters can climb to Skip. E2e "single ignore" leaves this False.
     dynamic_retry_enabled: bool = False
@@ -114,8 +113,8 @@ class NetConfig:
     horizon_seconds: int = 604800
     # Transition delay (sim seconds) on DynamicRequestHandle.
     dynamic_handle_delay: int = 120
-    service_seconds: int = SERVICE_SECONDS
-    unload_seconds: int = UNLOAD_SECONDS
+    service_seconds: int = 180
+    unload_seconds: int = 360
     p_high_0: int = P_HIGH_0
     p_high_1: int = P_HIGH_1
     p_high_2: int = P_HIGH_2
@@ -152,12 +151,12 @@ class NetConfig:
         client_cap_full: int = client_cap_full,
         client_cap_overflow: int = client_cap_overflow,
         sensor_measure_period: int = sensor_measure_period,
-        dynamic_enabled: bool = DYNAMIC_ALGORITHM_ENABLED,
+        dynamic_enabled: bool = False,
         dynamic_retry_enabled: bool = False,
         horizon_seconds: int = 604800,
         dynamic_handle_delay: int = 120,
-        service_seconds: int = SERVICE_SECONDS,
-        unload_seconds: int = UNLOAD_SECONDS,
+        service_seconds: int = 180,
+        unload_seconds: int = 360,
         p_high_0: int = P_HIGH_0,
         p_high_1: int = P_HIGH_1,
         p_high_2: int = P_HIGH_2,

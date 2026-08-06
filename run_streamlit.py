@@ -52,14 +52,80 @@ def get_or_build_runtime_for_streamlit(
     return runtime
 
 
-def execute(user_code) -> None:
+def parse_visualizer_args(argv: list[str] | None = None):
+    """Parse ``--root`` / dynamic flags; leave other args for Streamlit."""
+    import argparse
+
+    from swmdcvrptw.simulation_paths import parse_cli_root
+
+    parser = argparse.ArgumentParser(description="Streamlit CPN visualizer")
+    parser.add_argument(
+        "--root",
+        type=parse_cli_root,
+        default=None,
+        help="Simulation I/O root (default: <repo>/simulate; blank → default)",
+    )
+    parser.add_argument(
+        "--dynamic",
+        action="store_true",
+        help="Enable on-demand Accept / dynamic_algorithm page",
+    )
+    parser.add_argument(
+        "--dynamic-retry",
+        action="store_true",
+        help="Enable RetryUnable for IgnoredUnableToHandle requests",
+    )
+    args, _unknown = parser.parse_known_args(argv)
+    return args
+
+
+def main() -> None:
+    from swmdcvrptw.mtdvrptw import NetConfig
+    from swmdcvrptw.simulation_paths import SimulationPaths
+
+    args = parse_visualizer_args()
+
+    if not _under_streamlit_runtime():
+        # Replace this process with a clean ``streamlit run`` so cpn_graph is
+        # first imported under ScriptRunContext and registers its assets.
+        # Script args must follow ``--`` (Streamlit ≥1.x treats bare ``--root``
+        # as its own CLI option otherwise).
+        script = str(Path(__file__).resolve())
+        os.execv(
+            sys.executable,
+            [
+                sys.executable,
+                "-m",
+                "streamlit",
+                "run",
+                script,
+                "--",
+                *sys.argv[1:],
+            ],
+        )
+
+    user_mod = importlib.import_module("swmdcvrptw.sim_user")
+    paths = SimulationPaths.from_cli_root(args.root, _PROJECT_ROOT)
+    paths.require_core_inputs()
+    paths.apply_to_user_module(user_mod)
+    execute(
+        user_mod,
+        NetConfig.from_defaults(
+            batch_routes_path=paths.batch_routes(),
+            dynamic_enabled=args.dynamic,
+            dynamic_retry_enabled=args.dynamic_retry,
+        ),
+    )
+
+
+def execute(user_code, config: NetConfig | None = None) -> None:
     import streamlit as st
     from cpnpy.visualization.streamlit import CPNStreamlitVisualizer
 
     st.set_page_config(layout="wide", page_title="CPN-py Visualizer")
     st.title("CPN-py Interactive Visualizer")
 
-    runtime = get_or_build_runtime_for_streamlit(user_code, st.session_state)
+    runtime = get_or_build_runtime_for_streamlit(user_code, st.session_state, config)
     viz = CPNStreamlitVisualizer(
         runtime=runtime,
         session_key=STREAMLIT_SESSION_RUNTIME,
@@ -87,20 +153,6 @@ def _under_streamlit_runtime() -> bool:
         return False
     runtime: Any = getattr(streamlit_mod, "runtime", None)
     return bool(runtime and runtime.exists())
-
-
-def main() -> None:
-    if not _under_streamlit_runtime():
-        # Replace this process with a clean ``streamlit run`` so cpn_graph is
-        # first imported under ScriptRunContext and registers its assets.
-        script = str(Path(__file__).resolve())
-        os.execv(
-            sys.executable,
-            [sys.executable, "-m", "streamlit", "run", script, *sys.argv[1:]],
-        )
-
-    user_mod = importlib.import_module("swmdcvrptw.sim_user")
-    execute(user_mod)
 
 
 if __name__ == "__main__":

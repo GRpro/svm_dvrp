@@ -7,6 +7,16 @@ from pathlib import Path
 from typing import Any
 
 
+def parse_cli_root(value: str) -> Path | None:
+    """Argparse type for ``--root``: blank / whitespace → omitted (default simulate/)."""
+    if value is None:
+        return None
+    stripped = value.strip()
+    if not stripped:
+        return None
+    return Path(stripped)
+
+
 @dataclass(frozen=True)
 class SimulationPaths:
     """Fixed relative layout under a single fixture/production root."""
@@ -23,6 +33,38 @@ class SimulationPaths:
             project_root = Path(__file__).resolve().parents[1]
         return cls.from_root(Path(project_root) / "simulate")
 
+    @classmethod
+    def from_cli_root(
+        cls,
+        root: Path | str | None,
+        project_root: Path | str | None = None,
+    ) -> "SimulationPaths":
+        """Resolve ``--root`` (None / blank → default repo ``simulate/``)."""
+        if root is None:
+            return cls.default_repo_simulate(project_root)
+        if isinstance(root, str) and not root.strip():
+            return cls.default_repo_simulate(project_root)
+        return cls.from_root(root)
+
+    def require_core_inputs(self) -> None:
+        """Fail fast when the run root is missing the files needed to build the net."""
+        required = (
+            self.clients,
+            self.vehicles,
+            self.map_partitions,
+            self.client_state_partitions,
+        )
+        missing = [p for p in required if not p.is_file()]
+        if not missing:
+            return
+        names = ", ".join(p.name for p in missing)
+        raise FileNotFoundError(
+            f"Run root {self.root} is missing required input(s): {names}. "
+            "Pass a valid folder with --root, or export SIMULATION_ROOT to a "
+            "populated run directory (e.g. simulate_mini) and use "
+            '--root "$SIMULATION_ROOT".'
+        )
+
     @property
     def model_dir(self) -> Path:
         return self.root / "model"
@@ -30,10 +72,6 @@ class SimulationPaths:
     @property
     def metric_dir(self) -> Path:
         return self.root / "metric"
-
-    @property
-    def ocel_dir(self) -> Path:
-        return self.root / "ocel"
 
     @property
     def clients(self) -> Path:
@@ -61,10 +99,13 @@ class SimulationPaths:
         return self.model_dir / "result_batch_routes.txt"
 
     def metric_vehicle_states_expected(self) -> Path:
-        return self.metric_dir / "metric_vehicle_states_expected.csv"
+        return self.model_dir / "metric_vehicle_states_expected.csv"
 
     def metric_drive_routes(self) -> Path:
         return self.metric_dir / "metric_drive_routes.csv"
+
+    def ocel_path(self) -> Path:
+        return self.metric_dir / "run.jsonocel"
 
     def apply_to_user_module(self, mod: Any) -> None:
         """Rebind path attributes on ``sim_user`` (or compatible module) before ``build_net``."""

@@ -1,21 +1,26 @@
 """Plotly vehicle-state timeline (actual vs optional expected).
 
-Default actual source is OCEL projection (``simulate/ocel/run.jsonocel``).
-Legacy CSV under ``simulate/metric/`` is used when present.
+Default actual source is OCEL projection (``<root>/metric/run.jsonocel``).
+Legacy CSV under ``<root>/metric/`` is used when present.
+Expected overlay defaults to ``<root>/model/metric_vehicle_states_expected.csv``.
 """
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 from typing import Optional
 
 import pandas as pd
 import plotly.graph_objects as go
 
+from swmdcvrptw.simulation_paths import SimulationPaths, parse_cli_root
+
 _REPO = Path(__file__).resolve().parents[1]
-_DEFAULT_ACTUAL_CSV = _REPO / "simulate" / "metric" / "metric_vehicle_states.csv"
-_DEFAULT_EXPECTED_CSV = _REPO / "simulate" / "metric" / "metric_vehicle_states_expected.csv"
-_DEFAULT_OCEL = _REPO / "simulate" / "ocel" / "run.jsonocel"
+_DEFAULT_PATHS = SimulationPaths.default_repo_simulate(_REPO)
+_DEFAULT_ACTUAL_CSV = _DEFAULT_PATHS.metric_dir / "metric_vehicle_states.csv"
+_DEFAULT_EXPECTED_CSV = _DEFAULT_PATHS.metric_vehicle_states_expected()
+_DEFAULT_OCEL = _DEFAULT_PATHS.ocel_path()
 
 # Diagram column names ← MetricBundle / OCEL projection keys
 _BUNDLE_TO_DIAGRAM = {
@@ -306,4 +311,30 @@ def compute(
 
 
 if __name__ == "__main__":
-    compute()
+    parser = argparse.ArgumentParser(description="Vehicle-state Plotly diagram")
+    parser.add_argument(
+        "--root",
+        type=parse_cli_root,
+        default=None,
+        help="Simulation run root (default: <repo>/simulate; blank → default)",
+    )
+    parser.add_argument("--ocel", type=Path, default=None, help="Override OCEL path")
+    parser.add_argument(
+        "--expected",
+        type=Path,
+        default=None,
+        help="Override expected vehicle-states CSV",
+    )
+    parser.add_argument(
+        "--actual",
+        type=Path,
+        default=None,
+        help="Override actual vehicle-states CSV (preferred over OCEL when present)",
+    )
+    args = parser.parse_args()
+    paths = SimulationPaths.from_cli_root(args.root, _REPO)
+    compute(
+        actual_path=args.actual,
+        expected_path=args.expected if args.expected is not None else paths.metric_vehicle_states_expected(),
+        ocel_path=args.ocel if args.ocel is not None else paths.ocel_path(),
+    )

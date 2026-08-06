@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from setup import SERVICE_SECONDS
 from swmdcvrptw.cpn_tokens import current_routes_find, vehicle_route_product_parts
+from swmdcvrptw.mtdvrptw import NetConfig
 from test.ssa.harness import analyze, enabled_names, fired_transitions, ready_tokens, tokens
 from test.ssa.invariants import sweep_drive_invariants
 from test.ssa.worlds import drive_corners_world, drive_missing_hop_world, drive_park_world
+
+SERVICE_SECONDS = NetConfig.__dataclass_fields__["service_seconds"].default
 
 
 def test_dr1_dr2_dr5_dr6_drive_corners_ssa():

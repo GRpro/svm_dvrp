@@ -1,4 +1,4 @@
-"""Shared in-memory metric payloads (MetricBundle)."""
+"""Test-only MetricBundle equality helpers (not used by production metric CLIs)."""
 
 from __future__ import annotations
 
@@ -22,6 +22,13 @@ def empty_metric_bundle() -> MetricBundle:
 def normalize_metric_bundle(bundle: Mapping[str, Sequence[Mapping[str, Any]]]) -> MetricBundle:
     """Stable structure for equality: families sorted, rows sorted by sorted item tuples."""
 
+    def _freeze(value: Any) -> Any:
+        if isinstance(value, dict):
+            return tuple(sorted((k, _freeze(v)) for k, v in value.items()))
+        if isinstance(value, list):
+            return tuple(_freeze(v) for v in value)
+        return value
+
     def _row_key(row: Mapping[str, Any]) -> tuple:
         return tuple(sorted((k, _freeze(v)) for k, v in row.items()))
 
@@ -31,11 +38,3 @@ def normalize_metric_bundle(bundle: Mapping[str, Sequence[Mapping[str, Any]]]) -
         rows.sort(key=_row_key)
         out[key] = rows
     return out
-
-
-def _freeze(value: Any) -> Any:
-    if isinstance(value, dict):
-        return tuple(sorted((k, _freeze(v)) for k, v in value.items()))
-    if isinstance(value, list):
-        return tuple(_freeze(v) for v in value)
-    return value

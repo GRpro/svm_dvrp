@@ -11,7 +11,7 @@ from typing import Any, Dict, Iterator, List, Sequence, Tuple
 import pm4py
 from cpnpy.simulation.ocel_simu import simulate_cpn_to_ocel
 
-from metric.bundle import MetricBundle
+from test.metric_bundle_helpers import MetricBundle
 from metric.ocel_project import OcelIndex, project_all_metrics
 from swmdcvrptw.simulation_paths import SimulationPaths
 from swmdcvrptw.mtdvrptw import build_net
@@ -64,7 +64,7 @@ def run_sim_pipeline(
     paths = SimulationPaths.from_root(root)
     paths.apply_to_user_module(user_mod)
 
-    ocel_path = paths.ocel_dir / ocel_filename
+    ocel_path = paths.metric_dir / ocel_filename
     ocel_path.parent.mkdir(parents=True, exist_ok=True)
     paths.metric_dir.mkdir(parents=True, exist_ok=True)
     paths.model_dir.mkdir(parents=True, exist_ok=True)

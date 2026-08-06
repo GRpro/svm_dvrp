@@ -8,8 +8,7 @@ __pycache__
 
 docs/*
 
-# Offline OCEL exports (large; regenerate via sim_ocel.py)
-simulate/ocel/
+# Offline OCEL exports (large; regenerate via run_sim_ocel.py)
 *.jsonocel
 CONCEPTS.md
 cpn-py.code-workspace

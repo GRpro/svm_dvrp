@@ -13,7 +13,46 @@ def test_load_batch_scheduling_inputs_reads_repo_csvs():
     assert refs.vehicle_contracts
     assert refs.collection_windows
     assert refs.route_states
+    assert (PROJECT_ROOT / "routes_config" / "client_contracts.csv").is_file()
 
+
+def test_train_and_write_batch_model_writes_under_simulate_root(tmp_path):
+    from batch.batch_scheduling import train_and_write_batch_model
+    from swmdcvrptw.simulation_paths import SimulationPaths
+
+    import shutil
+    from unittest.mock import patch
+
+    from common.datatype import Location
+    from batch.routes_batch import ScheduledRoute
+
+    (tmp_path / "routes_config").mkdir()
+    for name in ("client_contracts.csv", "vehicle_contracts.csv", "collection_windows.csv"):
+        shutil.copy(PROJECT_ROOT / "routes_config" / name, tmp_path / "routes_config" / name)
+    shutil.copy(PROJECT_ROOT / "locations.csv", tmp_path / "locations.csv")
+    shutil.copy(PROJECT_ROOT / "route_states.csv", tmp_path / "route_states.csv")
+
+    run_root = tmp_path / "my_run"
+    scheduled = [
+        ScheduledRoute("v1", [Location("depot", 0), Location("c1", 10), Location("depot", 20)])
+    ]
+    paths = SimulationPaths.from_root(run_root)
+
+    with (
+        patch(
+            "batch.batch_scheduling.schedule_batch_vehicle_routes",
+            return_value=scheduled,
+        ),
+        patch("batch.batch_scheduling.write_pretrained_batch_routes") as write_fn,
+    ):
+        write_fn.return_value = (paths.batch_routes(), paths.metric_vehicle_states_expected())
+        out = train_and_write_batch_model(project_root=tmp_path, simulate_root=run_root)
+
+    assert out is scheduled
+    write_fn.assert_called_once()
+    kwargs = write_fn.call_args.kwargs
+    assert Path(kwargs["routes_path"]) == paths.batch_routes()
+    assert Path(kwargs["expected_states_csv_path"]) == paths.metric_vehicle_states_expected()
 
 def test_schedule_batch_vehicle_routes_filters_and_calls_solver():
     from common.datatype import (
@@ -72,7 +111,7 @@ def test_write_pretrained_batch_routes_writes_ms_and_expected_csv(tmp_path):
         ScheduledRoute("v1", [Location("depot", 0), Location("c1", 10), Location("depot", 20)])
     ]
     routes_out = tmp_path / "model" / "result_batch_routes.txt"
-    expected_out = tmp_path / "metric" / "metric_vehicle_states_expected.csv"
+    expected_out = tmp_path / "model" / "metric_vehicle_states_expected.csv"
     written_routes, written_expected = write_pretrained_batch_routes(
         scheduled,
         routes_path=routes_out,

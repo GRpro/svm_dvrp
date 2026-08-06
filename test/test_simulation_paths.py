@@ -1,8 +1,39 @@
-"""Tests for SimulationPaths fixture-root binding."""
+"""Tests for SimulationPaths run-root binding."""
 
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_from_cli_root_blank_falls_back_to_simulate():
+    from swmdcvrptw.simulation_paths import SimulationPaths, parse_cli_root
+
+    assert parse_cli_root("") is None
+    assert parse_cli_root("   ") is None
+    assert SimulationPaths.from_cli_root("", PROJECT_ROOT).root == (
+        PROJECT_ROOT / "simulate"
+    ).resolve()
+    assert SimulationPaths.from_cli_root(None, PROJECT_ROOT).root == (
+        PROJECT_ROOT / "simulate"
+    ).resolve()
+    mini = PROJECT_ROOT / "simulate_mini"
+    assert SimulationPaths.from_cli_root(mini, PROJECT_ROOT).root == mini.resolve()
+    # Intentional cwd root still allowed
+    assert SimulationPaths.from_cli_root(".", PROJECT_ROOT).root == Path(".").resolve()
+
+
+def test_require_core_inputs_names_missing_files(tmp_path):
+    from swmdcvrptw.simulation_paths import SimulationPaths
+
+    paths = SimulationPaths.from_root(tmp_path)
+    try:
+        paths.require_core_inputs()
+        raise AssertionError("expected FileNotFoundError")
+    except FileNotFoundError as e:
+        msg = str(e)
+        assert "client_states_partitions.txt" in msg
+        assert str(tmp_path.resolve()) in msg
+        assert "SIMULATION_ROOT" in msg
 
 
 def test_from_root_layout(tmp_path):
@@ -12,10 +43,10 @@ def test_from_root_layout(tmp_path):
     assert paths.clients == tmp_path.resolve() / "clients.txt"
     assert paths.batch_routes() == tmp_path.resolve() / "model" / "result_batch_routes.txt"
     assert paths.metric_vehicle_states_expected() == (
-        tmp_path.resolve() / "metric" / "metric_vehicle_states_expected.csv"
+        tmp_path.resolve() / "model" / "metric_vehicle_states_expected.csv"
     )
     assert paths.metric_drive_routes() == tmp_path.resolve() / "metric" / "metric_drive_routes.csv"
-    assert paths.ocel_dir == tmp_path.resolve() / "ocel"
+    assert paths.ocel_path() == tmp_path.resolve() / "metric" / "run.jsonocel"
 
 
 def test_apply_to_user_module_rebinding(tmp_path):
@@ -87,5 +118,31 @@ def test_write_input_reads_fixture_batch_routes(tmp_path):
         pending = marking.get_multiset("main.PendingVehicleRoute").tokens
         assert len(pending) == 1
         assert pending[0].value["_$1"]["id"] == "v1"
+    finally:
+        SP.apply_to_user_module(sim_user)
+
+
+def test_simulate_mini_layout_build_net():
+    import importlib
+
+    from swmdcvrptw.mtdvrptw import NetConfig, build_net
+    from swmdcvrptw.simulation_paths import SimulationPaths
+
+    mini = PROJECT_ROOT / "simulate_mini"
+    assert mini.is_dir()
+    paths = SimulationPaths.from_root(mini)
+    assert paths.batch_routes().is_file()
+    assert paths.metric_vehicle_states_expected().is_file()
+    assert paths.ocel_path().parent.is_dir()
+
+    sim_user = importlib.import_module("swmdcvrptw.sim_user")
+    SP = SimulationPaths.default_repo_simulate(PROJECT_ROOT)
+    try:
+        paths.apply_to_user_module(sim_user)
+        cpn, marking, _context = build_net(
+            sim_user, NetConfig.from_defaults(batch_routes_path=paths.batch_routes())
+        )
+        assert cpn.get_transition_by_name("batch_algorithm.WriteInput") is not None
+        assert marking is not None
     finally:
         SP.apply_to_user_module(sim_user)

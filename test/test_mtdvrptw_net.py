@@ -103,10 +103,7 @@ def test_dynamic_client_request_token_matches_colorset():
     assert place.colorset.is_member(out_vals[0])
 
 
-def test_dynamic_algorithm_disabled_via_setup_flag():
-    import setup
-
-    assert setup.DYNAMIC_ALGORITHM_ENABLED is False
+def test_dynamic_algorithm_disabled_by_default():
     global_mod = _load_global_module()
     assert global_mod.dynamic_enabled is False
 

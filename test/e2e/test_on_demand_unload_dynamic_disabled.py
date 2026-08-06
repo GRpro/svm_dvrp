@@ -12,7 +12,7 @@ import importlib
 from cpnpy.cpn.cpn_imp import Token
 
 from common.datatype import Location, Locations, VehicleRoute, VehicleState
-from metric.bundle import normalize_metric_bundle
+from test.metric_bundle_helpers import normalize_metric_bundle
 from swmdcvrptw.algorithms import FixedBatchAlgorithm
 from swmdcvrptw.mtdvrptw import NetConfig
 from test.e2e.runner import (
