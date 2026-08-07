@@ -33,6 +33,7 @@ FAMILY_CSV_FILES: Dict[str, str] = {
     "client_states": "metric_client_states.csv",
     "vehicle_states": "metric_vehicle_states.csv",
     "client_served": "metric_client_served.csv",
+    "dynamic_requests": "metric_dynamic_requests.csv",
 }
 
 _FAMILY_ORDER = tuple(FAMILY_CSV_FILES.keys())
@@ -74,6 +75,18 @@ FAMILY_CSV_COLUMNS: Dict[str, List[Tuple[str, str]]] = {
         ("overflow", "overflow"),
         ("done", "done"),
         ("served_time", "s_time"),
+    ],
+    "dynamic_requests": [
+        ("client_id", "c_id"),
+        ("request_time", "r_time"),
+        ("overflow", "overflow"),
+        ("outcome", "outcome"),
+        ("attempts", "attempts"),
+        ("accept_time", "accept_time"),
+        ("outcome_time", "outcome_time"),
+        ("latency", "latency"),
+        ("fail_reason", "fail_reason"),
+        ("freeze_seconds", "freeze_seconds"),
     ],
 }
 
@@ -421,6 +434,188 @@ def project_vehicle_unloads(
     return rows
 
 
+def _dcr_parts(tok: Any) -> Tuple[str, int, bool, int]:
+    """Unpack DYNAMIC_CLIENT_REQUEST product → (c_id, r_time, overflow, attempt)."""
+    if isinstance(tok, dict) and "_$1" in tok:
+        cr, attempt = tok["_$1"], tok["_$2"]
+    else:
+        cr, attempt = tok[0], tok[1]
+    return str(cr["c_id"]), int(cr["r_time"]), bool(cr.get("overflow", False)), int(attempt)
+
+
+def _cr_parts(tok: Any) -> Tuple[str, int, bool]:
+    """Unpack CLIENT_REQUEST record → (c_id, r_time, overflow)."""
+    return str(tok["c_id"]), int(tok["r_time"]), bool(tok.get("overflow", False))
+
+
+def _apply_reject_parts(tok: Any) -> Tuple[str, int, bool, int, str]:
+    return (
+        str(tok["c_id"]),
+        int(tok["r_time"]),
+        bool(tok.get("overflow", False)),
+        int(tok["attempt"]),
+        str(tok.get("reason") or ""),
+    )
+
+
+def project_dynamic_requests(index: OcelIndex) -> List[Dict[str, Any]]:
+    """One row per Accept'ed dynamic request with terminal/leftover outcome."""
+    by_key: Dict[Tuple[str, int], Dict[str, Any]] = {}
+
+    for ev in index.iter_events("dynamic_algorithm.Accept"):
+        objs = index.domain_objects_by_type(ev["eid"])
+        for cr in objs.get("CLIENT_REQUEST", []):
+            c_id, r_time, overflow = _cr_parts(cr)
+            key = (c_id, r_time)
+            by_key.setdefault(
+                key,
+                {
+                    "c_id": c_id,
+                    "r_time": r_time,
+                    "overflow": overflow,
+                    "outcome": "leftover",
+                    "attempts": 1,
+                    "accept_time": ev["sim_time"],
+                    "outcome_time": "",
+                    "latency": "",
+                    "fail_reason": "",
+                    "freeze_seconds": 0,
+                },
+            )
+
+    pending_freeze: Dict[Tuple[str, int], int] = {}
+    for ev in index.iter_events("dynamic_algorithm.DynamicRequestHandle"):
+        objs = index.domain_objects_by_type(ev["eid"])
+        rugs = objs.get("ROUTE_UPDATE_GROUP", [])
+        dcrs = objs.get("DYNAMIC_CLIENT_REQUEST", [])
+        if rugs:
+            for dcr in dcrs:
+                c_id, r_time, _ov, attempt = _dcr_parts(dcr)
+                key = (c_id, r_time)
+                if key in by_key:
+                    by_key[key]["attempts"] = max(by_key[key]["attempts"], attempt)
+                    pending_freeze[key] = ev["sim_time"]
+        else:
+            for dcr in dcrs:
+                c_id, r_time, overflow, attempt = _dcr_parts(dcr)
+                key = (c_id, r_time)
+                row = by_key.setdefault(
+                    key,
+                    {
+                        "c_id": c_id,
+                        "r_time": r_time,
+                        "overflow": overflow,
+                        "outcome": "leftover",
+                        "attempts": attempt,
+                        "accept_time": "",
+                        "outcome_time": "",
+                        "latency": "",
+                        "fail_reason": "",
+                        "freeze_seconds": 0,
+                    },
+                )
+                row["attempts"] = max(int(row["attempts"]), attempt)
+                row["outcome"] = "planner_ignored"
+                row["outcome_time"] = ev["sim_time"]
+                if row["accept_time"] != "":
+                    row["latency"] = int(ev["sim_time"]) - int(row["accept_time"])
+
+    for ev in index.iter_events("dynamic_algorithm.ApplyRouteUpdate"):
+        objs = index.domain_objects_by_type(ev["eid"])
+        rejects = objs.get("APPLY_REJECT", [])
+        reject_keys = set()
+        for rej in rejects:
+            c_id, r_time, overflow, attempt, reason = _apply_reject_parts(rej)
+            key = (c_id, r_time)
+            reject_keys.add(key)
+            row = by_key.setdefault(
+                key,
+                {
+                    "c_id": c_id,
+                    "r_time": r_time,
+                    "overflow": overflow,
+                    "outcome": "leftover",
+                    "attempts": attempt,
+                    "accept_time": "",
+                    "outcome_time": "",
+                    "latency": "",
+                    "fail_reason": "",
+                    "freeze_seconds": 0,
+                },
+            )
+            row["attempts"] = max(int(row["attempts"]), attempt)
+            row["fail_reason"] = reason
+            if key in pending_freeze:
+                row["freeze_seconds"] = int(row["freeze_seconds"]) + (
+                    int(ev["sim_time"]) - int(pending_freeze.pop(key))
+                )
+        # Apply OCEL links ROUTE_UPDATE_GROUP (related_requests nested), not bare DCRs.
+        success_dcrs = list(objs.get("DYNAMIC_CLIENT_REQUEST", []))
+        for rug in objs.get("ROUTE_UPDATE_GROUP", []):
+            success_dcrs.extend(rug.get("related_requests") or [])
+        for dcr in success_dcrs:
+            c_id, r_time, overflow, attempt = _dcr_parts(dcr)
+            key = (c_id, r_time)
+            if key in reject_keys:
+                continue
+            row = by_key.setdefault(
+                key,
+                {
+                    "c_id": c_id,
+                    "r_time": r_time,
+                    "overflow": overflow,
+                    "outcome": "leftover",
+                    "attempts": attempt,
+                    "accept_time": "",
+                    "outcome_time": "",
+                    "latency": "",
+                    "fail_reason": "",
+                    "freeze_seconds": 0,
+                },
+            )
+            if row["outcome"] == "leftover":
+                row["outcome"] = "inserted"
+                row["outcome_time"] = ev["sim_time"]
+                row["attempts"] = max(int(row["attempts"]), attempt)
+                if row["accept_time"] != "":
+                    row["latency"] = int(ev["sim_time"]) - int(row["accept_time"])
+                if key in pending_freeze:
+                    row["freeze_seconds"] = int(row["freeze_seconds"]) + (
+                        int(ev["sim_time"]) - int(pending_freeze.pop(key))
+                    )
+
+    for ev in index.iter_events("dynamic_algorithm.Skip"):
+        objs = index.domain_objects_by_type(ev["eid"])
+        for dcr in objs.get("DYNAMIC_CLIENT_REQUEST", []):
+            c_id, r_time, overflow, attempt = _dcr_parts(dcr)
+            key = (c_id, r_time)
+            row = by_key.setdefault(
+                key,
+                {
+                    "c_id": c_id,
+                    "r_time": r_time,
+                    "overflow": overflow,
+                    "outcome": "leftover",
+                    "attempts": attempt,
+                    "accept_time": "",
+                    "outcome_time": "",
+                    "latency": "",
+                    "fail_reason": "",
+                    "freeze_seconds": 0,
+                },
+            )
+            row["outcome"] = "occ_abandoned"
+            row["outcome_time"] = ev["sim_time"]
+            row["attempts"] = max(int(row["attempts"]), attempt)
+            if row["accept_time"] != "":
+                row["latency"] = int(ev["sim_time"]) - int(row["accept_time"])
+
+    return sorted(
+        by_key.values(),
+        key=lambda r: (r["accept_time"] if r["accept_time"] != "" else 0, r["c_id"], r["r_time"]),
+    )
+
+
 def project_all_metrics(
     index: OcelIndex,
     *,
@@ -440,6 +635,7 @@ def project_all_metrics(
         ),
         "vehicle_states": project_vehicle_states(index),
         "client_served": project_client_served(index),
+        "dynamic_requests": project_dynamic_requests(index),
     }
 
 

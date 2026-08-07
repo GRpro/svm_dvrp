@@ -111,6 +111,7 @@ def test_d2_ae3_stale_version_retries_and_leaves_routes_unchanged():
     - ``ApplyRouteUpdate`` fires
     - some successor has CurrentRoutes equal to the bumped snapshot *and*
       a retry token back on ``InProgress``
+    - ApplyRejects carries ``version_mismatch``
     - freeze invariant holds across the RG
 
     Fails if Apply writes the stale update anyway, drops the retry, or unfreezes
@@ -122,6 +123,7 @@ def test_d2_ae3_stale_version_retries_and_leaves_routes_unchanged():
     sweep_freeze_invariants(analyzer)
     assert "dynamic_algorithm.ApplyRouteUpdate" in fired_transitions(analyzer)
     saw_retry = False
+    saw_reason = False
     for _, node in analyzer.RG.nodes(data=True):
         mk = node["marking"]
         current = tokens(mk, "main.CurrentRoutes")
@@ -130,7 +132,11 @@ def test_d2_ae3_stale_version_retries_and_leaves_routes_unchanged():
         after = [vehicle_route_product_parts(r) for r in current[0]]
         if after == before and tokens(mk, "dynamic_algorithm.InProgress"):
             saw_retry = True
+        rejects = tokens(mk, "dynamic_algorithm.ApplyRejects")
+        if any(r.get("reason") == "version_mismatch" for r in rejects):
+            saw_reason = True
     assert saw_retry
+    assert saw_reason
 
 
 def test_dynamic_handle_delay_gates_apply_enablement():

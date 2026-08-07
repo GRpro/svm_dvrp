@@ -82,7 +82,6 @@ def test_run_ocel_export_wires_build_simulate_write(sim_ocel_mod, tmp_path):
     from_defaults.assert_called_once_with(
         batch_routes_path=PROJECT_ROOT / "simulate" / "model" / "result_batch_routes.txt",
         dynamic_enabled=False,
-        dynamic_retry_enabled=False,
     )
     build_net.assert_called_once_with(user_mod, fake_config)
     seed_fn.assert_called_once_with(42)
@@ -128,7 +127,6 @@ def test_run_ocel_export_uses_default_path_when_output_omitted(sim_ocel_mod, tmp
     from_defaults.assert_called_once_with(
         batch_routes_path=root / "simulate" / "model" / "result_batch_routes.txt",
         dynamic_enabled=False,
-        dynamic_retry_enabled=False,
     )
     assert build_net.call_args.args[1] is fake_config
 
@@ -172,7 +170,6 @@ def test_run_ocel_export_root_applies_paths(sim_ocel_mod, tmp_path):
     from_defaults.assert_called_once_with(
         batch_routes_path=fixture.resolve() / "model" / "result_batch_routes.txt",
         dynamic_enabled=False,
-        dynamic_retry_enabled=False,
     )
     build_net.assert_called_once_with(user_mod, fake_config)
 
@@ -203,13 +200,11 @@ def test_run_ocel_export_dynamic_flags(sim_ocel_mod, tmp_path):
             seed=0,
             project_root=PROJECT_ROOT,
             dynamic_enabled=True,
-            dynamic_retry_enabled=True,
         )
 
     from_defaults.assert_called_once_with(
         batch_routes_path=PROJECT_ROOT / "simulate" / "model" / "result_batch_routes.txt",
         dynamic_enabled=True,
-        dynamic_retry_enabled=True,
     )
 
 
@@ -235,7 +230,6 @@ def test_main_passes_dynamic_cli_flags(sim_ocel_mod, tmp_path):
                 "--root",
                 str(tmp_path),
                 "--dynamic",
-                "--dynamic-retry",
                 "--seed",
                 "3",
             ]
@@ -247,7 +241,6 @@ def test_main_passes_dynamic_cli_flags(sim_ocel_mod, tmp_path):
     assert kwargs["root"] == tmp_path
     assert kwargs["seed"] == 3
     assert kwargs["dynamic_enabled"] is True
-    assert kwargs["dynamic_retry_enabled"] is True
 
 
 def test_main_defaults_dynamic_off(sim_ocel_mod, tmp_path):
@@ -262,7 +255,6 @@ def test_main_defaults_dynamic_off(sim_ocel_mod, tmp_path):
     assert code == 0
     kwargs = export.call_args.kwargs
     assert kwargs["dynamic_enabled"] is False
-    assert kwargs["dynamic_retry_enabled"] is False
 
 
 def test_main_blank_root_falls_back_without_treating_cwd_as_root(sim_ocel_mod, tmp_path, monkeypatch):

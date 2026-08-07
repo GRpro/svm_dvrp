@@ -20,6 +20,7 @@ _FAMILY_CSV = (
     ("client_states", "metric_client_states.csv"),
     ("vehicle_states", "metric_vehicle_states.csv"),
     ("client_served", "metric_client_served.csv"),
+    ("dynamic_requests", "metric_dynamic_requests.csv"),
 )
 
 
@@ -52,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
 
-    from metric import client, client_service, route, unload, vehicle
+    from metric import client, client_service, dynamic, route, unload, vehicle
     from metric import route_diagram
 
     vehicle.compute(str(paths.metric_dir / "metric_drive_routes.csv"))
@@ -62,6 +63,11 @@ def main(argv: list[str] | None = None) -> int:
     route.compute(
         path_actual=str(paths.metric_dir / "metric_vehicle_states.csv"),
         path_expected=str(paths.metric_vehicle_states_expected()),
+    )
+    dynamic.compute(
+        paths.metric_dir / "metric_dynamic_requests.csv",
+        drive_actual=paths.metric_dir / "metric_drive_routes.csv",
+        drive_expected=paths.metric_vehicle_states_expected(),
     )
     sys.stdout.flush()
 

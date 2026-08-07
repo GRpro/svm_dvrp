@@ -41,6 +41,7 @@ def _write_minimal_family_csvs(metric_dir: Path) -> None:
                 "s_time": 1,
             }
         ],
+        "dynamic_requests": [],
     }
     write_family_csvs(bundle, metric_dir)
 
@@ -63,6 +64,7 @@ def test_write_family_csvs_headers(tmp_path):
             "client_states": [],
             "vehicle_states": [],
             "client_served": [],
+            "dynamic_requests": [],
         },
         tmp_path,
     )
@@ -86,6 +88,7 @@ def test_ocel_project_main_writes_csvs(tmp_path, capsys):
         "client_states": [],
         "vehicle_states": [],
         "client_served": [],
+        "dynamic_requests": [],
     }
     with (
         patch.object(mod.OcelIndex, "from_path", return_value=MagicMock()),
@@ -122,12 +125,13 @@ def test_metric_all_runs_analyzers_then_diagram(tmp_path, capsys):
         patch("metric.client.compute") as c,
         patch("metric.client_service.compute") as cs,
         patch("metric.route.compute") as r,
+        patch("metric.dynamic.compute") as d,
         patch("metric.route_diagram.compute") as diagram,
     ):
         code = metric_all.main(["--root", str(tmp_path)])
 
     assert code == 0
-    assert v.called and u.called and c.called and cs.called and r.called
+    assert v.called and u.called and c.called and cs.called and r.called and d.called
     diagram.assert_called_once()
     kwargs = diagram.call_args.kwargs
     assert Path(kwargs["actual_path"]).name == "metric_vehicle_states.csv"
@@ -148,6 +152,7 @@ def test_metric_all_no_diagram(tmp_path):
         patch("metric.client.compute"),
         patch("metric.client_service.compute"),
         patch("metric.route.compute"),
+        patch("metric.dynamic.compute"),
         patch("metric.route_diagram.compute") as diagram,
     ):
         code = metric_all.main(["--root", str(tmp_path), "--no-diagram"])

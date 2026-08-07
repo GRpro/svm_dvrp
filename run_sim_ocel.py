@@ -56,7 +56,6 @@ def run_ocel_export(
     project_root: Optional[Path] = None,
     root: Optional[Path] = None,
     dynamic_enabled: bool = False,
-    dynamic_retry_enabled: bool = False,
 ) -> Path:
     """Build the net, simulate to OCEL, write file; return the output path.
 
@@ -79,7 +78,6 @@ def run_ocel_export(
         NetConfig.from_defaults(
             batch_routes_path=routes_path,
             dynamic_enabled=dynamic_enabled,
-            dynamic_retry_enabled=dynamic_retry_enabled,
         ),
     )
     random.seed(seed)
@@ -117,11 +115,6 @@ def main(argv: Optional[list[str]] = None) -> int:
         action="store_true",
         help="Enable on-demand Accept / dynamic_algorithm page",
     )
-    parser.add_argument(
-        "--dynamic-retry",
-        action="store_true",
-        help="Enable RetryUnable for IgnoredUnableToHandle requests",
-    )
     args = parser.parse_args(argv)
 
     user_mod = load_user_module(project_root, "swmdcvrptw.sim_user")
@@ -136,7 +129,6 @@ def main(argv: Optional[list[str]] = None) -> int:
         project_root=project_root,
         root=args.root,
         dynamic_enabled=args.dynamic,
-        dynamic_retry_enabled=args.dynamic_retry,
     )
     return 0
 

@@ -70,11 +70,6 @@ def parse_visualizer_args(argv: list[str] | None = None):
         action="store_true",
         help="Enable on-demand Accept / dynamic_algorithm page",
     )
-    parser.add_argument(
-        "--dynamic-retry",
-        action="store_true",
-        help="Enable RetryUnable for IgnoredUnableToHandle requests",
-    )
     args, _unknown = parser.parse_known_args(argv)
     return args
 
@@ -113,7 +108,6 @@ def main() -> None:
         NetConfig.from_defaults(
             batch_routes_path=paths.batch_routes(),
             dynamic_enabled=args.dynamic,
-            dynamic_retry_enabled=args.dynamic_retry,
         ),
     )
 

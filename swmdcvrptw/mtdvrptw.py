@@ -106,11 +106,14 @@ class NetConfig:
     client_cap_overflow: int = client_cap_overflow
     sensor_measure_period: int = sensor_measure_period
     dynamic_enabled: bool = False
-    # When True, IgnoredUnableToHandle tokens are re-queued to InProgress so
-    # attempt counters can climb to Skip. E2e "single ignore" leaves this False.
-    dynamic_retry_enabled: bool = False
-    # Run horizon (sim seconds) for HorizonEnd / Disable; default is one week.
+    # Max OCC Handle attempts (attempt <= N may Handle; attempt > N → Skip).
+    dynamic_max_attempts: int = 3
+    # Run horizon (sim seconds) for HorizonEnd / CompleteHorizon; default one week.
     horizon_seconds: int = 604800
+    # Accept/Measure admit window [enable_at, disable_at) from StartRun (sim seconds).
+    # None disable_at resolves to horizon_seconds in __post_init__.
+    dynamic_enable_at: int = 0
+    dynamic_disable_at: int | None = None
     # Transition delay (sim seconds) on DynamicRequestHandle.
     dynamic_handle_delay: int = 120
     service_seconds: int = 180
@@ -122,6 +125,35 @@ class NetConfig:
     p_normal: int = P_NORMAL
     p_low: int = P_LOW
 
+    def __post_init__(self) -> None:
+        disable = (
+            self.horizon_seconds
+            if self.dynamic_disable_at is None
+            else self.dynamic_disable_at
+        )
+        object.__setattr__(self, "dynamic_disable_at", disable)
+        enable = self.dynamic_enable_at
+        horizon = self.horizon_seconds
+        # horizon==0: allow empty window (enable==disable==0) for CompleHorizon smoke.
+        if horizon == 0:
+            if enable != 0 or disable != 0:
+                raise ValueError(
+                    "when horizon_seconds==0, require dynamic_enable_at=="
+                    "dynamic_disable_at==0"
+                )
+            return
+        if enable < 0:
+            raise ValueError(f"dynamic_enable_at must be >= 0, got {enable}")
+        if not (enable < disable):
+            raise ValueError(
+                f"require dynamic_enable_at < dynamic_disable_at, "
+                f"got {enable} < {disable}"
+            )
+        if disable > horizon:
+            raise ValueError(
+                f"dynamic_disable_at ({disable}) must be <= horizon_seconds ({horizon})"
+            )
+
     def bind_to_env(self, env: dict) -> None:
         """Inject knobs under the names CPN string expressions already use."""
         env["vehicle_cap_max"] = self.vehicle_cap_max
@@ -129,8 +161,10 @@ class NetConfig:
         env["client_cap_overflow"] = self.client_cap_overflow
         env["sensor_measure_period"] = self.sensor_measure_period
         env["dynamic_enabled"] = self.dynamic_enabled
-        env["dynamic_retry_enabled"] = self.dynamic_retry_enabled
+        env["dynamic_max_attempts"] = self.dynamic_max_attempts
         env["horizon_seconds"] = self.horizon_seconds
+        env["dynamic_enable_at"] = self.dynamic_enable_at
+        env["dynamic_disable_at"] = self.dynamic_disable_at
         env["SERVICE_SECONDS"] = self.service_seconds
         env["UNLOAD_SECONDS"] = self.unload_seconds
         env["P_HIGH_0"] = self.p_high_0
@@ -152,8 +186,10 @@ class NetConfig:
         client_cap_overflow: int = client_cap_overflow,
         sensor_measure_period: int = sensor_measure_period,
         dynamic_enabled: bool = False,
-        dynamic_retry_enabled: bool = False,
+        dynamic_max_attempts: int = 3,
         horizon_seconds: int = 604800,
+        dynamic_enable_at: int = 0,
+        dynamic_disable_at: int | None = None,
         dynamic_handle_delay: int = 120,
         service_seconds: int = 180,
         unload_seconds: int = 360,
@@ -203,8 +239,10 @@ class NetConfig:
             client_cap_overflow=client_cap_overflow,
             sensor_measure_period=sensor_measure_period,
             dynamic_enabled=dynamic_enabled,
-            dynamic_retry_enabled=dynamic_retry_enabled,
+            dynamic_max_attempts=dynamic_max_attempts,
             horizon_seconds=horizon_seconds,
+            dynamic_enable_at=dynamic_enable_at,
+            dynamic_disable_at=dynamic_disable_at,
             dynamic_handle_delay=dynamic_handle_delay,
             service_seconds=service_seconds,
             unload_seconds=unload_seconds,
@@ -284,6 +322,7 @@ def build_net(user_code, config: NetConfig):
     colset DRIVE_STATE = record served_c:SERVED_CLIENTS * free_vehicle:VEHICLE_STATES * unload_vehicle:VEHICLE_STATES * c_req:CLIENT_REQUESTS * vrs:VEHICLE_ROUTES * s_loc: STRING * e_loc: STRING * s_time:TIME * e_time:TIME * dist: INT * c_sts: CLIENT_STATES;
     colset DYNAMIC_CLIENT_REQUEST = product CLIENT_REQUEST * INT timed;
     colset DYNAMIC_CLIENT_REQUESTS = list DYNAMIC_CLIENT_REQUEST;
+    colset APPLY_REJECT = record c_id: CLIENT * r_time: TIME * overflow: BOOL * attempt: INT * reason: STRING timed;
     colset VEHICLE_ROUTE_UPDATE = record v_id: VEHICLE_ID * after_loc: LOCATION * updated_locs: LOCATIONS * expected_version: INT;
     colset VEHICLE_ROUTE_UPDATES = list VEHICLE_ROUTE_UPDATE;
     colset ROUTE_UPDATE_GROUP = record route_updates: VEHICLE_ROUTE_UPDATES * related_requests: DYNAMIC_CLIENT_REQUESTS timed;
@@ -336,7 +375,7 @@ def build_net(user_code, config: NetConfig):
     cpn.add_place(place_objs['main.BatchVehicleIds'])
     place_objs['main.BatchTrainEnabled'] = Place('main.BatchTrainEnabled', colorsets['E'])
     cpn.add_place(place_objs['main.BatchTrainEnabled'])
-    place_objs['main.DynamicRequestEnabled'] = Place('main.DynamicRequestEnabled', colorsets['E'])
+    place_objs['main.DynamicRequestEnabled'] = Place('main.DynamicRequestEnabled', colorsets['TOKEN'])
     cpn.add_place(place_objs['main.DynamicRequestEnabled'])
     place_objs['main.SensorScheduler'] = Place('main.SensorScheduler', colorsets['CLIENT'])
     cpn.add_place(place_objs['main.SensorScheduler'])
@@ -392,6 +431,10 @@ def build_net(user_code, config: NetConfig):
     place_objs['dynamic_algorithm.IgnoredAttemptsExceeded'] = Place('dynamic_algorithm.IgnoredAttemptsExceeded',
                                                                     colorsets['DYNAMIC_CLIENT_REQUEST'])
     cpn.add_place(place_objs['dynamic_algorithm.IgnoredAttemptsExceeded'])
+    place_objs['dynamic_algorithm.ApplyRejects'] = Place(
+        'dynamic_algorithm.ApplyRejects', colorsets['APPLY_REJECT']
+    )
+    cpn.add_place(place_objs['dynamic_algorithm.ApplyRejects'])
     place_objs['init_route_states.Partitions'] = Place('init_route_states.Partitions', colorsets['PARTITION'])
     cpn.add_place(place_objs['init_route_states.Partitions'])
     place_objs['init_route_states.Init'] = Place('init_route_states.Init', colorsets['E'])
@@ -772,8 +815,9 @@ def build_net(user_code, config: NetConfig):
         )
         
         if result is None:
+            # Planner cannot insert: terminal on IgnoredUnableToHandle (attempt informational).
             res_obj = {
-                "ignored_requests": [dcr_to_token(DynamicClientRequest(cr, attempt + 1))],
+                "ignored_requests": [dcr_to_token(DynamicClientRequest(cr, attempt))],
                 "route_updates": []
             }
         else:
@@ -793,10 +837,10 @@ def build_net(user_code, config: NetConfig):
             }
         out.dyn_req_res = res_obj
 
-    # attempt > 3 is owned by Skip; without this both transitions compete at priority 0.
+    # attempt > dynamic_max_attempts is owned by Skip; without this both compete at priority 0.
     trans_objs['dynamic_algorithm.DynamicRequestHandle'] = Transition(
         name='dynamic_algorithm.DynamicRequestHandle',
-        guard='len(vrs) > 0 and dcr["_$2"] <= 3',
+        guard='len(vrs) > 0 and dcr["_$2"] <= dynamic_max_attempts',
         variables=['dcr', 'vrs', 'rts'],
         action=action_dynamic_algorithm_dynamic_request_handle,
         transition_delay=config.dynamic_handle_delay,
@@ -831,6 +875,17 @@ def build_net(user_code, config: NetConfig):
         # Result is RouteUpdateResult record: (VEHICLE_ROUTES * DYNAMIC_CLIENT_REQUESTS)
         out.vrs1 = vehicle_routes_to_tokens(result.vehicle_routes.vehicle_routes)
         out.dcrs = [dcr_to_token(cr) for cr in result.retried_requests]
+        reason = result.fail_reason or ""
+        out.rejects = [
+            {
+                "c_id": cr.client_request.c_id,
+                "r_time": cr.client_request.r_time,
+                "overflow": cr.client_request.overflow,
+                "attempt": cr.attempt,
+                "reason": reason,
+            }
+            for cr in result.retried_requests
+        ]
 
     trans_objs['dynamic_algorithm.ApplyRouteUpdate'] = Transition(name='dynamic_algorithm.ApplyRouteUpdate', guard=None,
                                                                   variables=['vrs', 'rug'],
@@ -851,18 +906,14 @@ def build_net(user_code, config: NetConfig):
                                                         priority=P_HIGH_1,
                                                         transition_delay=0)
     cpn.add_transition(trans_objs['dynamic_algorithm.Accept'])
-    trans_objs['dynamic_algorithm.Skip'] = Transition(name='dynamic_algorithm.Skip', guard='dcr["_$2"] > 3',
-                                                      variables=['dcr', 'vrs'], action=None, transition_delay=0)
-    cpn.add_transition(trans_objs['dynamic_algorithm.Skip'])
-    # Re-queue ignored requests so attempt can climb to Skip when enabled.
-    trans_objs['dynamic_algorithm.RetryUnable'] = Transition(
-        name='dynamic_algorithm.RetryUnable',
-        guard='dynamic_retry_enabled',
-        variables=['dcr'],
+    trans_objs['dynamic_algorithm.Skip'] = Transition(
+        name='dynamic_algorithm.Skip',
+        guard='dcr["_$2"] > dynamic_max_attempts',
+        variables=['dcr', 'vrs'],
         action=None,
         transition_delay=0,
     )
-    cpn.add_transition(trans_objs['dynamic_algorithm.RetryUnable'])
+    cpn.add_transition(trans_objs['dynamic_algorithm.Skip'])
     def action_init_route_states_load(inp, out):
         out.r0 = list(config.load_route_states(inp.route_partition))
 
@@ -942,8 +993,15 @@ def build_net(user_code, config: NetConfig):
         transition_delay=0,
     )
     cpn.add_transition(trans_objs['scheduler.DynamicPeriod'])
-    trans_objs['scheduler.Disable'] = Transition(name='scheduler.Disable', guard=None, variables=['tok', 'i'],
-                                                 action=None, transition_delay=0)
+    # P_HIGH_0 beats Accept/Measure (P_HIGH_1) so Disable wins at disable_at (half-open).
+    trans_objs['scheduler.Disable'] = Transition(
+        name='scheduler.Disable',
+        guard=None,
+        variables=['tok', 'i'],
+        action=None,
+        priority=P_HIGH_0,
+        transition_delay=0,
+    )
     cpn.add_transition(trans_objs['scheduler.Disable'])
     trans_objs['scheduler.CompleteHorizon'] = Transition(
         name='scheduler.CompleteHorizon',
@@ -1149,6 +1207,13 @@ def build_net(user_code, config: NetConfig):
         Arc(source=trans_objs['dynamic_algorithm.ApplyRouteUpdate'], target=place_objs['dynamic_algorithm.InProgress'],
             expression='dcrs'))
     cpn.add_arc(
+        Arc(
+            source=trans_objs['dynamic_algorithm.ApplyRouteUpdate'],
+            target=place_objs['dynamic_algorithm.ApplyRejects'],
+            expression='rejects',
+        )
+    )
+    cpn.add_arc(
         Arc(source=place_objs['main.ClientRequest'], target=trans_objs['dynamic_algorithm.Accept'], expression='cr'))
     cpn.add_arc(Arc(source=place_objs['main.DynamicRequestEnabled'], target=trans_objs['dynamic_algorithm.Accept'],
                     expression='i'))
@@ -1171,20 +1236,6 @@ def build_net(user_code, config: NetConfig):
             expression='dcr'))
     cpn.add_arc(
         Arc(source=trans_objs['dynamic_algorithm.Skip'], target=place_objs['main.CurrentRoutes'], expression='[vrs]'))
-    cpn.add_arc(
-        Arc(
-            source=place_objs['dynamic_algorithm.IgnoredUnableToHandle'],
-            target=trans_objs['dynamic_algorithm.RetryUnable'],
-            expression='dcr',
-        )
-    )
-    cpn.add_arc(
-        Arc(
-            source=trans_objs['dynamic_algorithm.RetryUnable'],
-            target=place_objs['dynamic_algorithm.InProgress'],
-            expression='dcr',
-        )
-    )
     cpn.add_arc(Arc(source=place_objs['init_route_states.Partitions'], target=trans_objs['init_route_states.Load'],
                     expression='route_partition'))
     cpn.add_arc(Arc(source=trans_objs['init_route_states.Load'], target=place_objs['main.Route'], expression='r0'))
@@ -1225,9 +1276,9 @@ def build_net(user_code, config: NetConfig):
     cpn.add_arc(
         Arc(source=place_objs['scheduler.DynamicKick'], target=trans_objs['scheduler.DynamicPeriod'], expression='tok'))
     cpn.add_arc(Arc(source=trans_objs['scheduler.DynamicPeriod'], target=place_objs['main.DynamicRequestEnabled'],
-                    expression='tok'))
+                    expression='tok@+dynamic_enable_at'))
     cpn.add_arc(Arc(source=trans_objs['scheduler.DynamicPeriod'], target=place_objs['scheduler.DisableToken'],
-                    expression='tok@+horizon_seconds'))
+                    expression='tok@+dynamic_disable_at'))
     cpn.add_arc(
         Arc(source=place_objs['main.DynamicRequestEnabled'], target=trans_objs['scheduler.Disable'], expression='i'))
     cpn.add_arc(

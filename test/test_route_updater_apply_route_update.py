@@ -167,6 +167,7 @@ class TestApplyRouteUpdateLogic(unittest.TestCase):
 
         self.assertEqual([DynamicClientRequest(ClientRequest("cX", 0, True),2)], result.retried_requests)
         self.assertEqual(vehicle_routes, result.vehicle_routes)
+        self.assertEqual("version_mismatch", result.fail_reason)
 
 
 if __name__ == "__main__":

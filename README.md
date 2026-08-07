@@ -88,9 +88,9 @@ Enable on-demand Accept on the runners:
 ```bash
 python run_sim_ocel.py --root "$SIMULATION_ROOT" --dynamic
 python run_streamlit.py --root "$SIMULATION_ROOT" --dynamic
-# optional: --dynamic-retry  (RetryUnable for IgnoredUnableToHandle)
 ```
 
+On `simulate_mini`, `--dynamic` is meant to produce both an `inserted` and a `planner_ignored` row in `metric_dynamic_requests.csv` after `metric.ocel_project` (plus planned `c1`/`c2` serves).
 Defaults keep `dynamic_enabled=False`. For a **custom solver**, implement `DynamicAlgorithm` (`handle` / `apply`) as in `swmdcvrptw/algorithms.py` (see `DefaultDynamicAlgorithm`), then pass it at the runner call site:
 
 ```python
@@ -101,7 +101,7 @@ NetConfig.from_defaults(
 )
 ```
 
-Lifecycle (Accept → Handle → Apply / Skip / Retry) is documented under **Dynamic algorithm** below.
+Lifecycle (Accept → Handle → Apply / Skip) is documented under **Dynamic algorithm** below.
 
 ##### 2.3 Other `NetConfig` parameters
 
@@ -109,8 +109,11 @@ Runners call `NetConfig.from_defaults(...)` with pretrained routes (and the dyna
 
 | Knob | Default (approx.) | Meaning |
 |------|-------------------|---------|
-| `horizon_seconds` | 604800 (1 week) | Sim horizon / Disable |
+| `horizon_seconds` | 604800 (1 week) | Sim end (`CompleteHorizon`) |
+| `dynamic_enable_at` | 0 | Accept/Measure window start (sim seconds from `StartRun`) |
+| `dynamic_disable_at` | `horizon_seconds` | Accept/Measure window end (half-open); must satisfy `0 ≤ enable_at < disable_at ≤ horizon` (empty window `0==0` only when `horizon_seconds==0`) |
 | `dynamic_handle_delay` | 120 | Sim seconds of Handle planning delay |
+| `dynamic_max_attempts` | 3 | Max OCC Handle attempts before Skip |
 | `vehicle_cap_max` / `client_cap_full` / `client_cap_overflow` | from `sim_user` | Capacity thresholds |
 | `service_seconds` / `unload_seconds` | 180 / 360 | Service durations |
 | `sensor_measure_period` | from `sim_user` | Sensor cadence |
@@ -123,12 +126,14 @@ CPN-Tools-style timed multiset lines. Example from `simulate_mini`:
 ```text
 # clients.txt
 1`"c1"@0
+1`"c2"@0
+1`"c3"@0
 
 # vehicles.txt
 1`"v1"@0
 ```
 
-Copy or edit under `$SIMULATION_ROOT/`.
+`simulate_mini` is a dynamic outcome showcase: planned serves for `c1`/`c2`, refill so Measure emits for `c1` (insert) and `c3` (planner ignore). With `--dynamic`, `metric.ocel_project` should write both outcomes into `metric_dynamic_requests.csv`.
 
 ##### 2.5 Client-state partitions
 
@@ -191,7 +196,7 @@ Strict two-step path (analysis never reads OCEL directly):
 python -m metric.ocel_project --root "$SIMULATION_ROOT"
 ```
 
-Writes under `$SIMULATION_ROOT/metric/`: `metric_drive_routes.csv`, `metric_vehicle_unloads.csv`, `metric_client_states.csv`, `metric_vehicle_states.csv`, `metric_client_served.csv`.
+Writes under `$SIMULATION_ROOT/metric/`: `metric_drive_routes.csv`, `metric_vehicle_unloads.csv`, `metric_client_states.csv`, `metric_vehicle_states.csv`, `metric_client_served.csv`, `metric_dynamic_requests.csv`.
 
 ##### 4.2 Print metrics + route diagram
 
@@ -200,7 +205,7 @@ python -m metric.all --root "$SIMULATION_ROOT"
 python -m metric.all --root "$SIMULATION_ROOT" --no-diagram
 ```
 
-Requires the five CSVs above **and** `$SIMULATION_ROOT/model/metric_vehicle_states_expected.csv`. Opens a Plotly vehicle-state timeline unless `--no-diagram`.
+Requires the six CSVs above **and** `$SIMULATION_ROOT/model/metric_vehicle_states_expected.csv`. Opens a Plotly vehicle-state timeline unless `--no-diagram`.
 
 **What the console blocks mean**
 
@@ -211,8 +216,9 @@ Requires the five CSVs above **and** `$SIMULATION_ROOT/model/metric_vehicle_stat
 | Client fill | `metric_client_states.csv` | `CLIENT FILL METRICS` (overflow delay / volume) | How long/how much bins exceed overflow thresholds — service quality |
 | Client service | `metric_client_served.csv` | `Client Service Time & Volume Metrics` | Served volume and timing per client — coverage and fairness |
 | Route timing | `metric_vehicle_states.csv` vs expected | `VEHICLE LATENESS`, `VEHICLE EARLINESS`, wait-at-location stats | Drift vs pretrained plan — dynamic inserts and congestion |
+| Dynamic | `metric_dynamic_requests.csv` | `DYNAMIC REQUEST OUTCOMES`, freeze / fail-reason / latency | Insert vs planner-ignore vs OCC-abandon mix; Handle-delay sensitivity via re-runs |
 
-Per-family CLIs still work with explicit paths, e.g. `python -m metric.vehicle --csv "$SIMULATION_ROOT/metric/metric_drive_routes.csv"`.
+Per-family CLIs still work with explicit paths, e.g. `python -m metric.vehicle --csv "$SIMULATION_ROOT/metric/metric_drive_routes.csv"` or `python -m metric.dynamic --root "$SIMULATION_ROOT"`.
 
 In tests, projection is `metric.ocel_project.project_all_metrics(OcelIndex.from_ocel(...))` (see `test/e2e/runner.py`).
 
@@ -295,7 +301,7 @@ Historical PyCPN socket bridge code lives under `legacy/` (not used by the in-pr
 
 The `dynamic_algorithm` page admits on-demand client requests into the live plan and tries to splice them into `main.CurrentRoutes`. Timed wait tokens already in flight can still advance; new hops and list writers cannot while the plan is frozen. The solver seam is `NetConfig.dynamic_algorithm`: `handle` plans insertions; `apply` commits or rejects them. Production wraps `dynamic/routes_dynamic.py`; tests inject stubs.
 
-This section is a reference for the page (Accept, Handle, Apply, Skip, RetryUnable) plus the concurrency model that makes the Handle / Apply split necessary.
+This section is a reference for the page (Accept, Handle, Apply, Skip) plus the concurrency model that makes the Handle / Apply split necessary.
 
 #### Request lifecycle
 
@@ -303,33 +309,34 @@ This section is a reference for the page (Accept, Handle, Apply, Skip, RetryUnab
 flowchart TD
   CR[main.ClientRequest] --> Accept
   Accept -->|"attempt = 1"| IP[dynamic_algorithm.InProgress]
-  IP -->|"attempt ≤ 3 + CurrentRoutes live"| Handle[DynamicRequestHandle]
-  IP -->|"attempt > 3 + CurrentRoutes live"| Skip
+  IP -->|"attempt ≤ N + CurrentRoutes live"| Handle[DynamicRequestHandle]
+  IP -->|"attempt > N + CurrentRoutes live"| Skip
   Handle -->|updates| Pend[PendingCurrentRoutes + timed RouteUpdateGroup]
   Handle -->|no insertion| CRRestore[CurrentRoutes restored immediately]
   Handle --> Ign[IgnoredUnableToHandle]
   Pend --> Apply[ApplyRouteUpdate]
   Apply -->|OCC ok| CRCommit[CurrentRoutes replaced, versions +1]
-  Apply -->|OCC / anchor fail| IP
-  Ign -->|"dynamic_retry_enabled"| Retry[RetryUnable]
-  Retry --> IP
+  Apply -->|"OCC fail attempt+1 ≤ N"| IP
+  Apply -->|"OCC fail attempt+1 > N"| Skip
   Skip --> Dump[IgnoredAttemptsExceeded]
 ```
 
+\(N\) is `NetConfig.dynamic_max_attempts` (default 3).
+
 **Accept.** Guarded by `dynamic_enabled` and a dedup over `metrics.HandledDynamicRequests` (same client, later or equal `r_time` is rejected). Copies the client request onto `InProgress` as `(request, attempt=1)` and puts the original token back on `main.ClientRequest`. Does not touch `CurrentRoutes`, so Accept can fire during a freeze.
 
-**DynamicRequestHandle.** Consumes one `InProgress` request (`attempt ≤ 3`), the untimed `CurrentRoutes` list, and `Map`. Calls `dynamic_algorithm.handle`. Solver / planning time is `NetConfig.dynamic_handle_delay` (default 120 sim seconds), not travel time: Handle’s `transition_delay` and the **timed** `RouteUpdateGroup` keep Apply disabled until that time elapses. Freeze is visible as soon as Handle has taken the list — before Apply runs.
+**DynamicRequestHandle.** Consumes one `InProgress` request (`attempt ≤ N`), the untimed `CurrentRoutes` list, and `Map`. Calls `dynamic_algorithm.handle`. Solver / planning time is `NetConfig.dynamic_handle_delay` (default 120 sim seconds), not travel time: Handle’s `transition_delay` and the **timed** `RouteUpdateGroup` keep Apply disabled until that time elapses. Freeze is visible as soon as Handle has taken the list — before Apply runs.
 
 - **Updates path.** Deposits the consumed list on `PendingCurrentRoutes` and the timed `RouteUpdateGroup` (insertions + `expected_version` per vehicle + related requests). Does **not** restore `CurrentRoutes`.
-- **Ignore path.** Restores the same `CurrentRoutes` token immediately, deposits the request on `IgnoredUnableToHandle` with `attempt + 1`, and never occupies Pending.
+- **Ignore path (terminal).** Restores the same `CurrentRoutes` token immediately, deposits the request on `IgnoredUnableToHandle`, and never occupies Pending. There is no re-queue from this place.
 
-**ApplyRouteUpdate.** Untimed (`transition_delay=0`). Consumes Pending + the ready `RouteUpdateGroup` and calls `dynamic_algorithm.apply`. Success replaces `CurrentRoutes` with the patched list (each updated vehicle `version + 1`) and returns no retries. Failure leaves the snapshot routes unchanged, unfreezes them back onto `CurrentRoutes`, and re-queues related requests on `InProgress` with `attempt + 1`.
+**ApplyRouteUpdate.** Untimed (`transition_delay=0`). Consumes Pending + the ready `RouteUpdateGroup` and calls `dynamic_algorithm.apply`. Success replaces `CurrentRoutes` with the patched list (each updated vehicle `version + 1`) and returns no retries. Failure leaves the snapshot routes unchanged, unfreezes them back onto `CurrentRoutes`, deposits structured reject reasons on `ApplyRejects` (`version_mismatch` | `missing_vehicle` | `lost_anchor`), and re-queues related requests on `InProgress` with `attempt + 1` for a full re-Handle.
 
-**Skip.** When `attempt > 3`, moves the request to `IgnoredAttemptsExceeded`. It binds `CurrentRoutes` only to put the list back (no edit), so Skip is disabled while the list is frozen.
+**Skip.** When `attempt > N`, moves the request to `IgnoredAttemptsExceeded` (OCC abandon). It binds `CurrentRoutes` only to put the list back (no edit), so Skip is disabled while the list is frozen.
 
-**RetryUnable.** When `dynamic_retry_enabled` (default off; e2e “single ignore” leaves it off), moves `IgnoredUnableToHandle` back to `InProgress` so the attempt counter can climb to Skip. Does not need `CurrentRoutes`.
+Scheduler: `StartRun` deposits `DynamicKick`; `DynamicPeriod` deposits timed `main.DynamicRequestEnabled` at `dynamic_enable_at` and `DisableToken` at `dynamic_disable_at` (defaults `0` / `horizon_seconds`). `scheduler.Disable` clears the enable token (priority beats Accept/Measure so the window is half-open at `disable_at`). `HorizonEndToken` / `CompleteHorizon` still follow `horizon_seconds` independently.
 
-Scheduler: `StartRun` deposits `DynamicKick`; `DynamicPeriod` enables `main.DynamicRequestEnabled` for Accept and schedules disable at horizon.
+Dynamic metrics (outcome mix, attempts, latency, freeze, fail reasons, vs-batch) are projected from OCEL into `metric/metric_dynamic_requests.csv` by `python -m metric.ocel_project`, then analyzed by `python -m metric.dynamic` / `metric.all` — never live in Streamlit.
 
 #### Why Handle and Apply are separate
 
@@ -350,7 +357,8 @@ A one-transition “solve-and-write” would either (a) hide the list inside an 
 | `main.CurrentRoutes` | untimed `VEHICLE_ROUTES` (one list token) | Live plan. Empty list token `[[]]` is distinct from no token. |
 | `PendingCurrentRoutes` | untimed `VEHICLE_ROUTES` | Frozen snapshot while Apply is pending. |
 | `RouteUpdateGroup` | **timed** record | Planned patch; not enabled for Apply until `dynamic_handle_delay` elapses. |
-| `InProgress` | timed `(CLIENT_REQUEST × attempt)` | Requests waiting to be handled, skipped, or retried after a failed apply. |
+| `InProgress` | timed `(CLIENT_REQUEST × attempt)` | Requests waiting to be handled or OCC-retried. |
+| `ApplyRejects` | timed `APPLY_REJECT` | Structured OCC fail reasons for OCEL projection. |
 | execute_route `Driving` / `Serving` / `Unloading` / `Waiting` / `Depot` | timed `VEHICLE_ROUTE` | Per-vehicle execution. Independent of the list token. |
 
 **Freeze invariant.** If `PendingCurrentRoutes` holds a snapshot, then `CurrentRoutes` has no live list (empty or absent) and `execute_route.Drive` is not enabled. SSA checks this on every reachable marking (`test/ssa/invariants.py`, `test/ssa/test_dynamic_race.py`).
@@ -358,7 +366,7 @@ A one-transition “solve-and-write” would either (a) hide the list inside an 
 **What may run during freeze.**
 
 - **Blocked** (need the list token): `Drive`, `Serve`, `Unload`, `Park`, `StartRoute`, `DynamicRequestHandle`, `Skip`.
-- **Allowed:** timed waits already in flight (`WaitAtClient`, `WaitAtUnload`, `WaitAtDepot`), `Accept`, `RetryUnable`, metric/scheduler transitions that do not bind `CurrentRoutes`.
+- **Allowed:** timed waits already in flight (`WaitAtClient`, `WaitAtUnload`, `WaitAtDepot`), `Accept`, metric/scheduler transitions that do not bind `CurrentRoutes`.
 
 So a vehicle already on `Serving` can finish waiting; a vehicle on `Waiting` cannot start a new hop until Apply restores the list. Serve/Unload also bind `CurrentRoutes`, so they cannot upsert the live plan during freeze either — the snapshot Apply sees is the Handle-time list, not a list mutated by concurrent service.
 
@@ -366,12 +374,12 @@ So a vehicle already on `Serving` can finish waiting; a vehicle on `Waiting` can
 
 Under the current freeze, execute_route cannot bump `CurrentRoutes` versions while Pending is occupied — those writers are disabled. OCC is still the apply contract: it makes Apply an attempt, it is what SSA seeds in the stale-Pending world (`test_d2_ae3_stale_version_retries_and_leaves_routes_unchanged`), and it remains correct if a later writer is added inside the freeze window.
 
-**Formal core (enabling sketch).** Let \(M\) be a marking, \(C\) the `CurrentRoutes` list token, \(P\) the Pending snapshot, \(U\) a ready `RouteUpdateGroup` token, \(d\) an `InProgress` request with attempt \(a\).
+**Formal core (enabling sketch).** Let \(M\) be a marking, \(C\) the `CurrentRoutes` list token, \(P\) the Pending snapshot, \(U\) a ready `RouteUpdateGroup` token, \(d\) an `InProgress` request with attempt \(a\), \(N =\) `dynamic_max_attempts`.
 
 - Accept enabled when `dynamic_enabled`, `DynamicRequestEnabled` is marked, a `ClientRequest` is present, and dedup passes — independent of \(C\).
-- Handle enabled when \(C\) is present, \(a \le 3\), and `Map` is present. Firing removes \(C\). If `handle` returns updates: \(P \gets C\), timed \(U\) is deposited, \(C\) absent. Else \(C\) is restored and the request goes to `IgnoredUnableToHandle`.
+- Handle enabled when \(C\) is present, \(a \le N\), and `Map` is present. Firing removes \(C\). If `handle` returns updates: \(P \gets C\), timed \(U\) is deposited, \(C\) absent. Else \(C\) is restored and the request goes to `IgnoredUnableToHandle` (terminal).
 - Apply enabled when \(P\) and ready \(U\) are present (clock \(\ge\) token time). Success: \(C \gets \mathrm{apply}(P,U)\), \(P\) empty. Failure: \(C \gets P\), \(P\) empty, related requests to `InProgress` with \(a{+}1\).
-- Skip enabled when \(C\) is present and \(a > 3\).
+- Skip enabled when \(C\) is present and \(a > N\).
 - Invariant: \(P \neq \emptyset \implies C\) is not a live list \(\land\) Drive \(\notin\) enabled\((M)\).
 
 Glossary names for these places and the freeze live in `CONCEPTS.md`. Executable checks: `test/ssa/test_dynamic_race.py`, `test/test_mtdvrptw_current_routes.py`, `test/e2e/test_dynamic_accept_refill.py`, `test/e2e/test_dynamic_ignore_and_skip.py`.

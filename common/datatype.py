@@ -512,10 +512,18 @@ class RouteUpdateGroup:
 
         return cls(updates=updates, related_requests=related_requests)
 
+# Stable Apply OCC reject reasons (whole-group reject).
+APPLY_FAIL_VERSION_MISMATCH = "version_mismatch"
+APPLY_FAIL_MISSING_VEHICLE = "missing_vehicle"
+APPLY_FAIL_LOST_ANCHOR = "lost_anchor"
+
+
 @dataclass
 class RouteUpdateResult:
     vehicle_routes: VehicleRoutes
     retried_requests: List[DynamicClientRequest]
+    # None on success; one of APPLY_FAIL_* when the whole group is rejected.
+    fail_reason: Optional[str] = None
 
     def as_cpn_ms(self) -> str:
         routes_str = "[" + ",".join(vr.as_cpn() for vr in self.vehicle_routes.vehicle_routes) + "]"

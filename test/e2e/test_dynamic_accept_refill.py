@@ -157,7 +157,6 @@ def _accept_config() -> NetConfig:
         load_route_states=lambda _partition: list(edges),
         batch_algorithm=FixedBatchAlgorithm.from_routes([route]),
         dynamic_enabled=True,
-        dynamic_retry_enabled=False,
         client_cap_full=CLIENT_CAP_FULL,
         client_cap_overflow=CLIENT_CAP_FULL * 10,
         sensor_measure_period=SENSOR_PERIOD,

@@ -2,9 +2,20 @@
 from copy import deepcopy
 from typing import List, Dict, Optional
 
-from common.datatype import Location, VehicleRoute, RouteUpdateGroup, \
-    VehicleRouteUpdate, VehicleRoutes, Map, RouteUpdateResult, DynamicClientRequest, \
-    DynamicClientRequests
+from common.datatype import (
+    APPLY_FAIL_LOST_ANCHOR,
+    APPLY_FAIL_MISSING_VEHICLE,
+    APPLY_FAIL_VERSION_MISMATCH,
+    Location,
+    VehicleRoute,
+    RouteUpdateGroup,
+    VehicleRouteUpdate,
+    VehicleRoutes,
+    Map,
+    RouteUpdateResult,
+    DynamicClientRequest,
+    DynamicClientRequests,
+)
 
 
 def handle_dynamic_request(requests: DynamicClientRequests, routes: VehicleRoutes, map: Map) -> Optional[
@@ -403,6 +414,7 @@ def apply_route_update(routes: VehicleRoutes, group: RouteUpdateGroup) -> RouteU
         """
     updated_routes = deepcopy(routes.vehicle_routes)
     retried_requests = []
+    fail_reason: Optional[str] = None
 
     id_to_route: Dict[str, VehicleRoute] = {vr.id(): vr for vr in updated_routes}
 
@@ -411,16 +423,19 @@ def apply_route_update(routes: VehicleRoutes, group: RouteUpdateGroup) -> RouteU
     for update in group.updates:
         route = id_to_route.get(update.id)
         if not route:
+            fail_reason = APPLY_FAIL_MISSING_VEHICLE
             group_applied = False
             break
         # Version check
         if route.version != update.expected_version:
             print(f"Version mismatch for vehicle {update.id}: expected {update.expected_version}, found {route.version}")
+            fail_reason = APPLY_FAIL_VERSION_MISMATCH
             group_applied = False
             break
         # Location existence check
         if update.after_location.id not in [loc.id for loc in route.future_locs()]:
             print(f"After location {update.after_location.id} not found in vehicle {update.id}'s route")
+            fail_reason = APPLY_FAIL_LOST_ANCHOR
             group_applied = False
             break
 
@@ -436,4 +451,8 @@ def apply_route_update(routes: VehicleRoutes, group: RouteUpdateGroup) -> RouteU
     else:
         retried_requests.extend([DynamicClientRequest(r.client_request, r.attempt + 1) for r in group.related_requests])
 
-    return RouteUpdateResult(vehicle_routes=VehicleRoutes(updated_routes), retried_requests=retried_requests)
+    return RouteUpdateResult(
+        vehicle_routes=VehicleRoutes(updated_routes),
+        retried_requests=retried_requests,
+        fail_reason=fail_reason,
+    )

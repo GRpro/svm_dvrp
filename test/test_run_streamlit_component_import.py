@@ -38,16 +38,14 @@ def test_parse_visualizer_args_dynamic_flags():
     try:
         mod = importlib.import_module("run_streamlit")
         args = mod.parse_visualizer_args(
-            ["--root", "simulate_mini", "--dynamic", "--dynamic-retry"]
+            ["--root", "simulate_mini", "--dynamic"]
         )
         assert args.root == Path("simulate_mini")
         assert args.dynamic is True
-        assert args.dynamic_retry is True
 
         defaults = mod.parse_visualizer_args([])
         assert defaults.root is None
         assert defaults.dynamic is False
-        assert defaults.dynamic_retry is False
 
         blank = mod.parse_visualizer_args(["--root", ""])
         assert blank.root is None
