@@ -15,7 +15,7 @@ from swmdcvrptw.cpn_tokens import (
     vehicle_route_product_parts,
     vehicle_route_product_token,
 )
-from swmdcvrptw.sim_user import vehicle_cap_max as VEHICLE_TRUNK_CAPACITY
+from swmdcvrptw.mtdvrptw import DEFAULT_VEHICLE_CAP_MAX as VEHICLE_TRUNK_CAPACITY
 from test.ssa.harness import (
     batch_route,
     build,

@@ -17,7 +17,7 @@ from common.datatype import Location, Locations, VehicleRoute, VehicleState
 from swmdcvrptw.algorithms import FixedBatchAlgorithm
 from swmdcvrptw.cpn_tokens import vehicle_route_product_token
 from swmdcvrptw.mtdvrptw import NetConfig, build_net
-from swmdcvrptw.sim_user import vehicle_cap_max as VEHICLE_TRUNK_CAPACITY
+from swmdcvrptw.mtdvrptw import DEFAULT_VEHICLE_CAP_MAX as VEHICLE_TRUNK_CAPACITY
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 

@@ -53,7 +53,7 @@ def get_or_build_runtime_for_streamlit(
 
 
 def parse_visualizer_args(argv: list[str] | None = None):
-    """Parse ``--root`` / dynamic flags; leave other args for Streamlit."""
+    """Parse ``--root``; leave other args for Streamlit."""
     import argparse
 
     from swmdcvrptw.simulation_paths import parse_cli_root
@@ -65,17 +65,12 @@ def parse_visualizer_args(argv: list[str] | None = None):
         default=None,
         help="Simulation I/O root (default: <repo>/simulate; blank → default)",
     )
-    parser.add_argument(
-        "--dynamic",
-        action="store_true",
-        help="Enable on-demand Accept / dynamic_algorithm page",
-    )
     args, _unknown = parser.parse_known_args(argv)
     return args
 
 
 def main() -> None:
-    from swmdcvrptw.mtdvrptw import NetConfig
+    from swmdcvrptw.run_config import load_build_config
     from swmdcvrptw.simulation_paths import SimulationPaths
 
     args = parse_visualizer_args()
@@ -103,13 +98,7 @@ def main() -> None:
     paths = SimulationPaths.from_cli_root(args.root, _PROJECT_ROOT)
     paths.require_core_inputs()
     paths.apply_to_user_module(user_mod)
-    execute(
-        user_mod,
-        NetConfig.from_defaults(
-            batch_routes_path=paths.batch_routes(),
-            dynamic_enabled=args.dynamic,
-        ),
-    )
+    execute(user_mod, load_build_config(paths))
 
 
 def execute(user_code, config: NetConfig | None = None) -> None:

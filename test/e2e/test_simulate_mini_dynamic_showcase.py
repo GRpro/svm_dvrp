@@ -1,14 +1,17 @@
 """simulate_mini-shaped showcase: inserted + planner_ignored + planned serves.
 
-In-memory NetConfig mirrors the redesigned ``simulate_mini`` topology (c1
-insertable, c3 ignored, c2 planned) with short horizon for CI.
+Disk fixture (``simulate_mini/`` + ``config.py``) is the operator source of truth.
+In-memory ``_showcase_config`` keeps the same topology (c1 insertable / c3
+ignored / c2 planned) with compressed timings for CI — not a timing twin.
 """
 
 from __future__ import annotations
 
 import importlib
+import shutil
 from collections import Counter
 from itertools import permutations
+from pathlib import Path
 
 import pm4py
 from cpnpy.cpn.cpn_imp import Token
@@ -16,8 +19,10 @@ from cpnpy.cpn.cpn_imp import Token
 from common.datatype import Location, Locations, VehicleRoute, VehicleState
 from metric.ocel_project import project_dynamic_requests, OcelIndex
 from swmdcvrptw.algorithms import FixedBatchAlgorithm
+from swmdcvrptw.mtdvrptw import DEFAULT_VEHICLE_CAP_MAX as VEHICLE_TRUNK_CAPACITY
 from swmdcvrptw.mtdvrptw import NetConfig
-from swmdcvrptw.sim_user import vehicle_cap_max as VEHICLE_TRUNK_CAPACITY
+from swmdcvrptw.run_config import load_build_config
+from swmdcvrptw.simulation_paths import SimulationPaths
 from test.e2e.runner import (
     MAP_EDGE,
     client_state,
@@ -25,10 +30,15 @@ from test.e2e.runner import (
     run_sim_pipeline,
 )
 
+# Compressed CI timings (topology-equivalent; not equal to disk refill@3500).
 REFILL_AT = 1000
 CLIENT_CAP_FULL = 100
 SENSOR_PERIOD = 1120
 HORIZON_SECONDS = 5000
+# Close admit after first Measure opportunity (same idea as disk disable_at=4000).
+IN_MEMORY_DYNAMIC_DISABLE_AT = 1500
+
+MINI_ROOT = Path(__file__).resolve().parents[2] / "simulate_mini"
 
 
 def _showcase_map_edges():
@@ -44,7 +54,6 @@ def _showcase_map_edges():
             e["e_dist"] = e["e_time"] = 10
         if (e["from"], e["to"]) in (("unload", "c1"), ("c1", "depot")):
             e["e_dist"] = e["e_time"] = 500
-    # c3 reachable only for trip-1 bookkeeping edges; no c2/c3/unload triangle.
     edges += [
         {"from": "depot", "to": "c3", "e_dist": 100, "e_time": 100},
         {"from": "c3", "to": "depot", "e_dist": 100, "e_time": 100},
@@ -101,31 +110,54 @@ def _showcase_config(*, dynamic_enabled: bool = True) -> NetConfig:
         client_cap_overflow=CLIENT_CAP_FULL * 10,
         sensor_measure_period=SENSOR_PERIOD,
         horizon_seconds=HORIZON_SECONDS,
+        dynamic_disable_at=IN_MEMORY_DYNAMIC_DISABLE_AT,
         dynamic_handle_delay=0,
+    )
+
+
+def _assert_showcase_outcomes(dyn_rows, projected, *, horizon: int, handle_delay: int):
+    by_outcome = Counter(r["outcome"] for r in dyn_rows)
+    assert by_outcome.get("inserted", 0) == 1
+    assert by_outcome.get("planner_ignored", 0) == 1
+    assert len(dyn_rows) == 2
+
+    inserted = next(r for r in dyn_rows if r["outcome"] == "inserted")
+    ignored = next(r for r in dyn_rows if r["outcome"] == "planner_ignored")
+    assert inserted["c_id"] == "c1"
+    assert ignored["c_id"] == "c3"
+    for r in dyn_rows:
+        assert int(r["r_time"]) <= horizon
+        if r.get("accept_time") not in (None, ""):
+            assert int(r["accept_time"]) <= horizon
+    assert int(inserted.get("freeze_seconds") or 0) == handle_delay
+
+    served = Counter(row["c_id"] for row in projected["client_served"])
+    assert served["c1"] >= 1
+    assert served["c2"] >= 1
+    # Insert splice: cheap c2→c1 (in-memory) or unload→c1 (disk trip-2 timing).
+    assert any(
+        (r["s_loc"] == "c2" and r["e_loc"] == "c1")
+        or (r["s_loc"] == "unload" and r["e_loc"] == "c1")
+        for r in projected["drive_routes"]
     )
 
 
 def test_dynamic_showcase_inserted_and_planner_ignored(tmp_path):
     sim_user = importlib.import_module("swmdcvrptw.sim_user")
+    config = _showcase_config(dynamic_enabled=True)
     with restore_sim_paths(sim_user):
         ocel_path, projected = run_sim_pipeline(
             sim_user,
             tmp_path,
             seed=0,
-            config=_showcase_config(dynamic_enabled=True),
+            config=config,
         )
         dyn_rows = project_dynamic_requests(OcelIndex.from_path(ocel_path))
-        assert any(r["c_id"] == "c1" and r["outcome"] == "inserted" for r in dyn_rows)
-        assert any(
-            r["c_id"] == "c3" and r["outcome"] == "planner_ignored" for r in dyn_rows
-        )
-
-        served = Counter(row["c_id"] for row in projected["client_served"])
-        assert served["c1"] >= 1  # planned trip-1
-        assert served["c2"] >= 1  # planned
-        assert any(
-            r["s_loc"] == "c2" and r["e_loc"] == "c1"
-            for r in projected["drive_routes"]
+        _assert_showcase_outcomes(
+            dyn_rows,
+            projected,
+            horizon=config.horizon_seconds,
+            handle_delay=config.dynamic_handle_delay,
         )
 
         ocel = pm4py.read_ocel2(str(ocel_path))
@@ -135,35 +167,26 @@ def test_dynamic_showcase_inserted_and_planner_ignored(tmp_path):
 
 
 def test_simulate_mini_files_dynamic_showcase(tmp_path):
-    """Copy ``simulate_mini/`` inputs; default caps/sensor; short horizon for CI."""
-    import shutil
-    from pathlib import Path
-
-    from swmdcvrptw.mtdvrptw import NetConfig
-    from swmdcvrptw.simulation_paths import SimulationPaths
-
+    """Copy ``simulate_mini/`` inputs; use run-root ``config.py`` factory."""
     sim_user = importlib.import_module("swmdcvrptw.sim_user")
-    mini_root = Path(__file__).resolve().parents[2] / "simulate_mini"
     fixture = tmp_path / "mini"
     shutil.copytree(
-        mini_root,
+        MINI_ROOT,
         fixture,
-        ignore=shutil.ignore_patterns("metric", "*.jsonocel"),
+        ignore=shutil.ignore_patterns("metric", "*.jsonocel", "__pycache__"),
     )
     (fixture / "metric").mkdir(exist_ok=True)
     (fixture / "model").mkdir(exist_ok=True)
-    batch_src = mini_root / "model" / "result_batch_routes.txt"
+    batch_src = MINI_ROOT / "model" / "result_batch_routes.txt"
     batch_dst = fixture / "model" / "result_batch_routes.txt"
     if batch_src.exists() and not batch_dst.exists():
         shutil.copy(batch_src, batch_dst)
     with restore_sim_paths(sim_user):
         paths = SimulationPaths.from_root(fixture)
-        config = NetConfig.from_defaults(
-            batch_routes_path=paths.batch_routes(),
-            dynamic_enabled=True,
-            horizon_seconds=8000,
-            dynamic_handle_delay=0,
-        )
+        config = load_build_config(paths)
+        assert config.dynamic_enabled is True
+        assert config.dynamic_disable_at == 4000
+        assert config.dynamic_handle_delay == 0
         ocel_path, projected = run_sim_pipeline(
             sim_user,
             fixture,
@@ -171,13 +194,17 @@ def test_simulate_mini_files_dynamic_showcase(tmp_path):
             config=config,
         )
         dyn_rows = project_dynamic_requests(OcelIndex.from_path(ocel_path))
-        assert any(r["c_id"] == "c1" and r["outcome"] == "inserted" for r in dyn_rows)
-        assert any(
-            r["c_id"] == "c3" and r["outcome"] == "planner_ignored" for r in dyn_rows
+        _assert_showcase_outcomes(
+            dyn_rows,
+            projected,
+            horizon=config.horizon_seconds,
+            handle_delay=config.dynamic_handle_delay,
         )
-        served = Counter(row["c_id"] for row in projected["client_served"])
-        assert served["c1"] >= 1
-        assert served["c2"] >= 1
+
+        ocel = pm4py.read_ocel2(str(ocel_path))
+        acts = ocel.events["ocel:activity"].value_counts()
+        assert int(acts.get("dynamic_algorithm.Accept", 0)) >= 2
+        assert int(acts.get("dynamic_algorithm.ApplyRouteUpdate", 0)) >= 1
 
 
 def test_dynamic_showcase_without_dynamic_no_accept(tmp_path):

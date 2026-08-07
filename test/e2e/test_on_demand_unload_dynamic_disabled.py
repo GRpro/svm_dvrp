@@ -115,14 +115,15 @@ def _on_demand_unload_config() -> NetConfig:
 
 def test_on_demand_unload_dynamic_disabled(tmp_path):
     sim_user = importlib.import_module("swmdcvrptw.sim_user")
+    config = _on_demand_unload_config()
     # dynamic must stay off so Measure/Accept cannot rewrite the fixed batch route
-    assert sim_user.dynamic_enabled is False
+    assert config.dynamic_enabled is False
     with restore_sim_paths(sim_user):
         _ocel_path, projected = run_sim_pipeline(
             sim_user,
             tmp_path,
             seed=0,
-            config=_on_demand_unload_config(),
+            config=config,
         )
         assert normalize_metric_bundle(projected) == normalize_metric_bundle(GOLDEN)
 

@@ -11,32 +11,37 @@ def test_mtdvrptw_imports_when_only_script_dir_on_path():
     script = repo_root / "swmdcvrptw" / "mtdvrptw.py"
     script_dir = str(script.parent)
 
+    purge_exact = {
+        "datatype",
+        "common",
+        "common.datatype",
+        "sim_user",
+        "setup",
+        "routes_batch",
+        "routes_dynamic",
+        "batch",
+        "batch.routes_batch",
+        "dynamic",
+        "dynamic.routes_dynamic",
+        "run_streamlit",
+    }
+
+    def _should_purge(name: str) -> bool:
+        return (
+            name == "mtdvrptw"
+            or name.startswith("mtdvrptw.")
+            or name == "swmdcvrptw"
+            or name.startswith("swmdcvrptw.")
+            or name in purge_exact
+        )
+
     old_path = list(sys.path)
+    saved = {name: mod for name, mod in sys.modules.items() if _should_purge(name)}
     try:
         sys.path = [p for p in sys.path if Path(p).resolve() != repo_root.resolve()]
         sys.path = [p for p in sys.path if p not in ("", str(repo_root))]
-        for name in list(sys.modules):
-            if name == "mtdvrptw" or name.startswith("mtdvrptw.") or name in (
-                "datatype",
-                "common",
-                "common.datatype",
-                "sim_user",
-                "swmdcvrptw.sim_user",
-                "setup",
-                "routes_batch",
-                "routes_dynamic",
-                "batch",
-                "batch.routes_batch",
-                "dynamic",
-                "dynamic.routes_dynamic",
-                "swmdcvrptw",
-                "swmdcvrptw.cpn_tokens",
-                "swmdcvrptw.mtdvrptw",
-                "swmdcvrptw.simulation_paths",
-                "swmdcvrptw.net_config",
-                "run_streamlit",
-            ):
-                del sys.modules[name]
+        for name in list(saved):
+            del sys.modules[name]
         sys.path.insert(0, script_dir)
 
         spec = importlib.util.spec_from_file_location("mtdvrptw_path_probe", script)
@@ -50,4 +55,9 @@ def test_mtdvrptw_imports_when_only_script_dir_on_path():
         assert not hasattr(mod, "get_or_build_runtime_for_streamlit")
     finally:
         sys.modules.pop("mtdvrptw_path_probe", None)
+        # Drop anything the probe (or side imports) left under purged names.
+        for name in list(sys.modules):
+            if _should_purge(name):
+                del sys.modules[name]
+        sys.modules.update(saved)
         sys.path[:] = old_path

@@ -109,24 +109,6 @@ def output_path_apply_route_update_route_group_update_param_file(t: int) -> str:
 
 
 # ================================================================
-# CONSTANTS
-# ================================================================
-
-dynamic_enabled = False
-vehicle_cap_max = 20000
-client_cap_overflow = 5000
-client_cap_full = 4000
-sensor_measure_period = 3600
-
-P_HIGH_0 = 100
-P_HIGH_1 = 200
-P_HIGH_2 = 300
-P_HIGH_3 = 400
-P_NORMAL = 1000
-P_LOW = 10000
-
-
-# ================================================================
 # HELPERS
 # ================================================================
 

@@ -55,10 +55,10 @@ def test_run_ocel_export_wires_build_simulate_write(sim_ocel_mod, tmp_path):
 
     with (
         patch.object(
-            sim_ocel_mod.NetConfig,
-            "from_defaults",
+            sim_ocel_mod,
+            "load_build_config",
             return_value=fake_config,
-        ) as from_defaults,
+        ) as load_cfg,
         patch.object(
             sim_ocel_mod,
             "build_net",
@@ -79,10 +79,8 @@ def test_run_ocel_export_wires_build_simulate_write(sim_ocel_mod, tmp_path):
             project_root=PROJECT_ROOT,
         )
 
-    from_defaults.assert_called_once_with(
-        batch_routes_path=PROJECT_ROOT / "simulate" / "model" / "result_batch_routes.txt",
-        dynamic_enabled=False,
-    )
+    load_cfg.assert_called_once()
+    assert load_cfg.call_args.args[0].root == (PROJECT_ROOT / "simulate").resolve()
     build_net.assert_called_once_with(user_mod, fake_config)
     seed_fn.assert_called_once_with(42)
     simulate.assert_called_once_with(fake_cpn, fake_marking, fake_context)
@@ -101,10 +99,10 @@ def test_run_ocel_export_uses_default_path_when_output_omitted(sim_ocel_mod, tmp
 
     with (
         patch.object(
-            sim_ocel_mod.NetConfig,
-            "from_defaults",
+            sim_ocel_mod,
+            "load_build_config",
             return_value=fake_config,
-        ) as from_defaults,
+        ) as load_cfg,
         patch.object(
             sim_ocel_mod,
             "build_net",
@@ -124,10 +122,7 @@ def test_run_ocel_export_uses_default_path_when_output_omitted(sim_ocel_mod, tmp
     expected = root / "simulate" / "metric" / "run.jsonocel"
     assert result == expected
     write_ocel2.assert_called_once_with(fake_ocel, str(expected))
-    from_defaults.assert_called_once_with(
-        batch_routes_path=root / "simulate" / "model" / "result_batch_routes.txt",
-        dynamic_enabled=False,
-    )
+    load_cfg.assert_called_once()
     assert build_net.call_args.args[1] is fake_config
 
 
@@ -141,10 +136,10 @@ def test_run_ocel_export_root_applies_paths(sim_ocel_mod, tmp_path):
 
     with (
         patch.object(
-            sim_ocel_mod.NetConfig,
-            "from_defaults",
+            sim_ocel_mod,
+            "load_build_config",
             return_value=fake_config,
-        ) as from_defaults,
+        ) as load_cfg,
         patch.object(
             sim_ocel_mod,
             "build_net",
@@ -167,24 +162,18 @@ def test_run_ocel_export_root_applies_paths(sim_ocel_mod, tmp_path):
     write_ocel2.assert_called_once_with(fake_ocel, str(expected))
     assert user_mod.base_path.endswith("/")
     assert str(fixture.resolve()) in user_mod.base_path
-    from_defaults.assert_called_once_with(
-        batch_routes_path=fixture.resolve() / "model" / "result_batch_routes.txt",
-        dynamic_enabled=False,
-    )
+    load_cfg.assert_called_once()
+    assert load_cfg.call_args.args[0].root == fixture.resolve()
     build_net.assert_called_once_with(user_mod, fake_config)
 
 
-def test_run_ocel_export_dynamic_flags(sim_ocel_mod, tmp_path):
+def test_run_ocel_export_uses_passed_config_without_loader(sim_ocel_mod, tmp_path):
     fake_ocel = MagicMock()
     fake_ocel.events = []
     fake_config = object()
 
     with (
-        patch.object(
-            sim_ocel_mod.NetConfig,
-            "from_defaults",
-            return_value=fake_config,
-        ) as from_defaults,
+        patch.object(sim_ocel_mod, "load_build_config") as load_cfg,
         patch.object(
             sim_ocel_mod,
             "build_net",
@@ -199,13 +188,10 @@ def test_run_ocel_export_dynamic_flags(sim_ocel_mod, tmp_path):
             output_path=tmp_path / "out.jsonocel",
             seed=0,
             project_root=PROJECT_ROOT,
-            dynamic_enabled=True,
+            config=fake_config,
         )
 
-    from_defaults.assert_called_once_with(
-        batch_routes_path=PROJECT_ROOT / "simulate" / "model" / "result_batch_routes.txt",
-        dynamic_enabled=True,
-    )
+    load_cfg.assert_not_called()
 
 
 def _stub_core_inputs(root: Path) -> None:
@@ -218,51 +204,47 @@ def _stub_core_inputs(root: Path) -> None:
         (root / name).write_text("", encoding="utf-8")
 
 
-def test_main_passes_dynamic_cli_flags(sim_ocel_mod, tmp_path):
+def test_main_loads_build_config_and_passes_it(sim_ocel_mod, tmp_path):
     _stub_core_inputs(tmp_path)
     user_mod = MagicMock()
+    fake_config = object()
     with (
         patch.object(sim_ocel_mod, "load_user_module", return_value=user_mod),
+        patch.object(sim_ocel_mod, "load_build_config", return_value=fake_config) as load_cfg,
         patch.object(sim_ocel_mod, "run_ocel_export") as export,
     ):
         code = sim_ocel_mod.main(
             [
                 "--root",
                 str(tmp_path),
-                "--dynamic",
                 "--seed",
                 "3",
             ]
         )
 
     assert code == 0
+    load_cfg.assert_called_once()
     export.assert_called_once()
     kwargs = export.call_args.kwargs
     assert kwargs["root"] == tmp_path
     assert kwargs["seed"] == 3
-    assert kwargs["dynamic_enabled"] is True
+    assert kwargs["config"] is fake_config
 
 
-def test_main_defaults_dynamic_off(sim_ocel_mod, tmp_path):
+def test_main_rejects_dynamic_flag(sim_ocel_mod, tmp_path):
     _stub_core_inputs(tmp_path)
-    user_mod = MagicMock()
-    with (
-        patch.object(sim_ocel_mod, "load_user_module", return_value=user_mod),
-        patch.object(sim_ocel_mod, "run_ocel_export") as export,
-    ):
-        code = sim_ocel_mod.main(["--root", str(tmp_path)])
-
-    assert code == 0
-    kwargs = export.call_args.kwargs
-    assert kwargs["dynamic_enabled"] is False
+    with pytest.raises(SystemExit):
+        sim_ocel_mod.main(["--root", str(tmp_path), "--dynamic"])
 
 
 def test_main_blank_root_falls_back_without_treating_cwd_as_root(sim_ocel_mod, tmp_path, monkeypatch):
     """Regression: ``--root ''`` must not resolve to Path('.') (repo cwd)."""
     monkeypatch.chdir(tmp_path)
     user_mod = MagicMock()
+    fake_config = object()
     with (
         patch.object(sim_ocel_mod, "load_user_module", return_value=user_mod),
+        patch.object(sim_ocel_mod, "load_build_config", return_value=fake_config),
         patch.object(sim_ocel_mod, "run_ocel_export") as export,
         patch.object(
             sim_ocel_mod.SimulationPaths,
@@ -275,3 +257,4 @@ def test_main_blank_root_falls_back_without_treating_cwd_as_root(sim_ocel_mod, t
     assert code == 0
     # Blank → None passed through; export uses default simulate/
     assert export.call_args.kwargs["root"] is None
+    assert export.call_args.kwargs["config"] is fake_config

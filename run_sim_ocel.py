@@ -28,9 +28,9 @@ from typing import Any, Optional
 import pm4py
 from cpnpy.simulation.ocel_simu import simulate_cpn_to_ocel
 
+from swmdcvrptw.mtdvrptw import NetConfig, build_net
+from swmdcvrptw.run_config import load_build_config
 from swmdcvrptw.simulation_paths import SimulationPaths, parse_cli_root
-from swmdcvrptw.mtdvrptw import build_net
-from swmdcvrptw.mtdvrptw import NetConfig
 
 write_ocel2 = pm4py.write_ocel2
 
@@ -55,31 +55,28 @@ def run_ocel_export(
     seed: int = 0,
     project_root: Optional[Path] = None,
     root: Optional[Path] = None,
-    dynamic_enabled: bool = False,
+    config: NetConfig | None = None,
 ) -> Path:
     """Build the net, simulate to OCEL, write file; return the output path.
 
     When ``root`` is set, rebinds ``user_mod`` paths via ``SimulationPaths``
     before ``build_net``. Default I/O root is repo ``simulate/``.
+    ``config`` defaults to ``load_build_config`` for the resolved root.
     """
     project = Path(project_root) if project_root is not None else Path(__file__).resolve().parent
     paths = SimulationPaths.from_cli_root(root, project)
     if root is not None:
         paths.apply_to_user_module(user_mod)
 
+    if config is None:
+        config = load_build_config(paths)
+
     default_out = paths.ocel_path()
-    routes_path = paths.batch_routes()
 
     out = Path(output_path) if output_path is not None else default_out
     out.parent.mkdir(parents=True, exist_ok=True)
 
-    cpn, marking, context = build_net(
-        user_mod,
-        NetConfig.from_defaults(
-            batch_routes_path=routes_path,
-            dynamic_enabled=dynamic_enabled,
-        ),
-    )
+    cpn, marking, context = build_net(user_mod, config)
     random.seed(seed)
     ocel = simulate_cpn_to_ocel(cpn, marking, context)
     write_ocel2(ocel, str(out))
@@ -110,17 +107,13 @@ def main(argv: Optional[list[str]] = None) -> int:
         default=None,
         help="Simulation I/O root (default: <repo>/simulate; blank → default)",
     )
-    parser.add_argument(
-        "--dynamic",
-        action="store_true",
-        help="Enable on-demand Accept / dynamic_algorithm page",
-    )
     args = parser.parse_args(argv)
 
     user_mod = load_user_module(project_root, "swmdcvrptw.sim_user")
     paths = SimulationPaths.from_cli_root(args.root, project_root)
     paths.require_core_inputs()
     paths.apply_to_user_module(user_mod)
+    config = load_build_config(paths)
 
     run_ocel_export(
         user_mod,
@@ -128,7 +121,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         seed=args.seed,
         project_root=project_root,
         root=args.root,
-        dynamic_enabled=args.dynamic,
+        config=config,
     )
     return 0
 

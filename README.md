@@ -7,7 +7,7 @@
 | `batch/` | Batch VRP solver, scheduling, train CLI, validation                     |
 | `dynamic/` | Dynamic request insert / apply                                          |
 | `common/` | Shared datatypes                                                        |
-| `swmdcvrptw/` | Petri-net model (`build_net` + `NetConfig`), tokens, `simulation_paths` |
+| `swmdcvrptw/` | Petri-net model (`build_net` + `NetConfig`), `run_config`, tokens, `simulation_paths` |
 | `input/` | Offline data-prep scripts (locations, route/client states)              |
 | `metric/` | OCEL metric projection helpers                                          |
 | `routes_config/` | Batch-train contracts (inputs)                                          |
@@ -81,20 +81,30 @@ You may also craft `result_batch_routes.txt` by hand; training (or any write pat
 
 Invalid routes raise `RouteValidationError` with details (`batch/validation.py`).
 
-##### 2.2 Configure the dynamic algorithm
+##### 2.2 Configure the run (`config.py`)
 
-Enable on-demand Accept on the runners:
-
-```bash
-python run_sim_ocel.py --root "$SIMULATION_ROOT" --dynamic
-python run_streamlit.py --root "$SIMULATION_ROOT" --dynamic
-```
-
-On `simulate_mini`, `--dynamic` is meant to produce both an `inserted` and a `planner_ignored` row in `metric_dynamic_requests.csv` after `metric.ocel_project` (plus planned `c1`/`c2` serves).
-Defaults keep `dynamic_enabled=False`. For a **custom solver**, implement `DynamicAlgorithm` (`handle` / `apply`) as in `swmdcvrptw/algorithms.py` (see `DefaultDynamicAlgorithm`), then pass it at the runner call site:
+Every run root **must** ship `<root>/config.py` with:
 
 ```python
-NetConfig.from_defaults(
+def build_config(paths: SimulationPaths) -> NetConfig: ...
+```
+
+OCEL and Streamlit load that factory after resolving `--root` (there is no CLI `--dynamic`). Knobs including `dynamic_enabled`, horizon, algorithms, and capacity/sensor defaults live on the returned `NetConfig`.
+
+Repo samples:
+
+- `simulate/config.py` — week-scale horizon, `dynamic_enabled=False`
+- `simulate_mini/config.py` — short horizon, `dynamic_enabled=True`, admit window closes at `4000` (showcase; see `simulate_mini/README.md`)
+
+```bash
+python run_sim_ocel.py --root "$SIMULATION_ROOT"
+python run_streamlit.py --root "$SIMULATION_ROOT"
+```
+
+On `simulate_mini`, that factory is meant to produce both an `inserted` and a `planner_ignored` row in `metric_dynamic_requests.csv` after `metric.ocel_project` (plus planned `c1`/`c2` serves). For a **custom solver**, implement `DynamicAlgorithm` (`handle` / `apply`) as in `swmdcvrptw/algorithms.py`, then return it from `build_config`:
+
+```python
+return NetConfig.from_defaults(
     batch_routes_path=paths.batch_routes(),
     dynamic_enabled=True,
     dynamic_algorithm=MyAlgorithm(),
@@ -105,19 +115,21 @@ Lifecycle (Accept → Handle → Apply / Skip) is documented under **Dynamic alg
 
 ##### 2.3 Other `NetConfig` parameters
 
-Runners call `NetConfig.from_defaults(...)` with pretrained routes (and the dynamic flags above). Other knobs stay at defaults unless you edit the call site (or pass kwargs in tests):
+Runners call `load_build_config(paths)` → your `build_config`. Override knobs in that factory (or in tests via `NetConfig` / `from_defaults` kwargs):
 
 | Knob | Default (approx.) | Meaning |
 |------|-------------------|---------|
 | `horizon_seconds` | 604800 (1 week) | Sim end (`CompleteHorizon`) |
+| `dynamic_enabled` | `False` | On-demand Accept / Measure |
 | `dynamic_enable_at` | 0 | Accept/Measure window start (sim seconds from `StartRun`) |
 | `dynamic_disable_at` | `horizon_seconds` | Accept/Measure window end (half-open); must satisfy `0 ≤ enable_at < disable_at ≤ horizon` (empty window `0==0` only when `horizon_seconds==0`) |
 | `dynamic_handle_delay` | 120 | Sim seconds of Handle planning delay |
 | `dynamic_max_attempts` | 3 | Max OCC Handle attempts before Skip |
-| `vehicle_cap_max` / `client_cap_full` / `client_cap_overflow` | from `sim_user` | Capacity thresholds |
+| `vehicle_cap_max` / `client_cap_full` / `client_cap_overflow` | 20000 / 4000 / 5000 | Capacity thresholds |
 | `service_seconds` / `unload_seconds` | 180 / 360 | Service durations |
-| `sensor_measure_period` | from `sim_user` | Sensor cadence |
-| `p_high_*` / `p_normal` / `p_low` | priority constants | Transition priorities |
+| `sensor_measure_period` | 3600 | Sensor cadence |
+
+Transition priorities (`P_HIGH_*` / `P_NORMAL` / `P_LOW`) are module constants in `mtdvrptw.py`, not NetConfig fields.
 
 ##### 2.4 Prepare `clients.txt` and `vehicles.txt`
 
@@ -133,7 +145,7 @@ CPN-Tools-style timed multiset lines. Example from `simulate_mini`:
 1`"v1"@0
 ```
 
-`simulate_mini` is a dynamic outcome showcase: planned serves for `c1`/`c2`, refill so Measure emits for `c1` (insert) and `c3` (planner ignore). With `--dynamic`, `metric.ocel_project` should write both outcomes into `metric_dynamic_requests.csv`.
+`simulate_mini` is a dynamic outcome showcase: planned serves for `c1`/`c2`, refill so Measure emits for `c1` (insert) and `c3` (planner ignore). Its `config.py` enables dynamic mode with a short admit window so `metric.ocel_project` should write **one** `inserted` and **one** `planner_ignored` row (see `simulate_mini/README.md`).
 
 ##### 2.5 Client-state partitions
 
@@ -172,7 +184,6 @@ python -m input.route_states_sample \
 
 ```bash
 python run_streamlit.py --root "$SIMULATION_ROOT"
-python run_streamlit.py --root "$SIMULATION_ROOT" --dynamic
 ```
 
 Re-execs under `python -m streamlit run` so the CPN graph component registers. After the UI loads, use **Import graph layout** to restore node positions from a saved JSON (usually the repo-root `graph-layout.json`, or any layout you exported earlier). Fire enabled transitions from the UI; Reset restores the initial marking. Sample monitors are registered in `run_streamlit.py` (Drive / WriteInput); you may modify the visualizer and add more monitors for inspection. **No metrics** are written from Streamlit — use the OCEL path below for analysis.
@@ -181,7 +192,7 @@ Re-execs under `python -m streamlit run` so the CPN graph component registers. A
 
 ```bash
 python run_sim_ocel.py --root "$SIMULATION_ROOT" --seed 0
-# optional: --output "$SIMULATION_ROOT/metric/run.jsonocel"  --dynamic
+# optional: --output "$SIMULATION_ROOT/metric/run.jsonocel"
 ```
 
 Default output: `$SIMULATION_ROOT/metric/run.jsonocel`.
@@ -265,10 +276,9 @@ Default output: `$SIMULATION_ROOT/metric/run.jsonocel`.
 ```bash
 export SIMULATION_ROOT=simulate_mini
 python run_streamlit.py --root "$SIMULATION_ROOT"
-python run_streamlit.py --root "$SIMULATION_ROOT" --dynamic
 ```
 
-This re-execs under `python -m streamlit run` so the CPN graph component registers correctly. Uses the same `build_net(sim_user, NetConfig.from_defaults())` path as the OCEL runner. Fire transitions from the UI; Reset restores the initial marking.
+This re-execs under `python -m streamlit run` so the CPN graph component registers correctly. Uses `load_build_config(paths)` → `build_net(sim_user, config)` like the OCEL runner. Fire transitions from the UI; Reset restores the initial marking.
 
 **Metrics from OCEL**
 
@@ -427,10 +437,3 @@ python -m pytest test/e2e/
 # from a seeded start marking — not a scripted fire/step harness.
 python -m pytest test/ssa/
 ```
-
-
-
-TODO
-Code cleanup and interfaces declaration
-
-Sensor configs? which clients can report

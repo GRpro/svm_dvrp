@@ -19,7 +19,7 @@ from common.datatype import Location, Locations, VehicleRoute, VehicleState
 from test.metric_bundle_helpers import normalize_metric_bundle
 from swmdcvrptw.algorithms import FixedBatchAlgorithm
 from swmdcvrptw.mtdvrptw import NetConfig
-from swmdcvrptw.sim_user import vehicle_cap_max as VEHICLE_TRUNK_CAPACITY
+from swmdcvrptw.mtdvrptw import DEFAULT_VEHICLE_CAP_MAX as VEHICLE_TRUNK_CAPACITY
 from test.e2e.runner import (
     client_state,
     pairwise_map_edges,
@@ -144,14 +144,15 @@ def _ideal_case_config() -> NetConfig:
 
 def test_complete_match_dynamic_disabled(tmp_path):
     sim_user = importlib.import_module("swmdcvrptw.sim_user")
+    config = _ideal_case_config()
     # dynamic must stay off so Measure/Accept cannot rewrite the fixed batch route
-    assert sim_user.dynamic_enabled is False
+    assert config.dynamic_enabled is False
     with restore_sim_paths(sim_user):
         _ocel_path, projected = run_sim_pipeline(
             sim_user,
             tmp_path,
             seed=0,
-            config=_ideal_case_config(),
+            config=config,
         )
         assert normalize_metric_bundle(projected) == normalize_metric_bundle(GOLDEN)
 

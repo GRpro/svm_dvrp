@@ -18,7 +18,7 @@ from common.datatype import Location, Locations, VehicleRoute, VehicleState
 from test.metric_bundle_helpers import normalize_metric_bundle
 from swmdcvrptw.algorithms import FixedBatchAlgorithm
 from swmdcvrptw.mtdvrptw import NetConfig
-from swmdcvrptw.sim_user import vehicle_cap_max as VEHICLE_TRUNK_CAPACITY
+from swmdcvrptw.mtdvrptw import DEFAULT_VEHICLE_CAP_MAX as VEHICLE_TRUNK_CAPACITY
 from test.e2e.runner import (
     MAP_EDGE,
     client_state,

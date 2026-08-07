@@ -4,8 +4,48 @@ from __future__ import annotations
 
 import pytest
 
-from swmdcvrptw.mtdvrptw import NetConfig
+from swmdcvrptw.mtdvrptw import (
+    DEFAULT_CLIENT_CAP_FULL,
+    DEFAULT_CLIENT_CAP_OVERFLOW,
+    DEFAULT_SENSOR_MEASURE_PERIOD,
+    DEFAULT_VEHICLE_CAP_MAX,
+    P_HIGH_0,
+    P_LOW,
+    NetConfig,
+    build_net,
+)
 from test.ssa.harness import mini_config
+
+
+def test_from_defaults_cap_and_sensor_literals():
+    cfg = NetConfig.from_defaults()
+    assert cfg.vehicle_cap_max == DEFAULT_VEHICLE_CAP_MAX == 20000
+    assert cfg.client_cap_full == DEFAULT_CLIENT_CAP_FULL == 4000
+    assert cfg.client_cap_overflow == DEFAULT_CLIENT_CAP_OVERFLOW == 5000
+    assert cfg.sensor_measure_period == DEFAULT_SENSOR_MEASURE_PERIOD == 3600
+
+
+def test_netconfig_has_no_priority_fields():
+    cfg = NetConfig.from_defaults()
+    for name in (
+        "p_high_0",
+        "p_high_1",
+        "p_high_2",
+        "p_high_3",
+        "p_normal",
+        "p_low",
+    ):
+        assert not hasattr(cfg, name)
+
+
+def test_build_net_binds_priority_and_cap_env():
+    import swmdcvrptw.sim_user as sim_user
+
+    _cpn, _marking, context = build_net(sim_user, NetConfig.from_defaults())
+    assert context.env["P_HIGH_0"] == P_HIGH_0
+    assert context.env["P_LOW"] == P_LOW
+    assert context.env["vehicle_cap_max"] == DEFAULT_VEHICLE_CAP_MAX
+    assert context.env["client_cap_full"] == DEFAULT_CLIENT_CAP_FULL
 
 
 def test_defaults_enable_zero_disable_equals_horizon():

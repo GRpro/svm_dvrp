@@ -16,12 +16,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
-from swmdcvrptw.sim_user import (
-    client_cap_full,
-    client_cap_overflow,
-    update_client_states,
-    vehicle_cap_max,
+from swmdcvrptw.mtdvrptw import (
+    DEFAULT_CLIENT_CAP_FULL,
+    DEFAULT_CLIENT_CAP_OVERFLOW,
+    DEFAULT_VEHICLE_CAP_MAX,
 )
+from swmdcvrptw.sim_user import update_client_states
 from swmdcvrptw.simulation_paths import SimulationPaths, parse_cli_root
 
 _REPO = Path(__file__).resolve().parents[1]
@@ -346,8 +346,8 @@ def project_vehicle_states(index: OcelIndex) -> List[Dict[str, Any]]:
 def project_client_states(
     index: OcelIndex,
     *,
-    client_cap_full: int = client_cap_full,
-    client_cap_overflow: int = client_cap_overflow,
+    client_cap_full: int = DEFAULT_CLIENT_CAP_FULL,
+    client_cap_overflow: int = DEFAULT_CLIENT_CAP_OVERFLOW,
 ) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
     for ev in index.iter_events("main.SetState"):
@@ -411,7 +411,7 @@ def project_client_served(index: OcelIndex) -> List[Dict[str, Any]]:
 def project_vehicle_unloads(
     index: OcelIndex,
     *,
-    vehicle_cap_max: int = vehicle_cap_max,
+    vehicle_cap_max: int = DEFAULT_VEHICLE_CAP_MAX,
 ) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
     for ev in index.iter_events("execute_route.Unload"):
@@ -619,9 +619,9 @@ def project_dynamic_requests(index: OcelIndex) -> List[Dict[str, Any]]:
 def project_all_metrics(
     index: OcelIndex,
     *,
-    vehicle_cap_max: int = vehicle_cap_max,
-    client_cap_full: int = client_cap_full,
-    client_cap_overflow: int = client_cap_overflow,
+    vehicle_cap_max: int = DEFAULT_VEHICLE_CAP_MAX,
+    client_cap_full: int = DEFAULT_CLIENT_CAP_FULL,
+    client_cap_overflow: int = DEFAULT_CLIENT_CAP_OVERFLOW,
 ) -> Dict[str, List[Dict[str, Any]]]:
     return {
         "drive_routes": project_drive_routes(index),

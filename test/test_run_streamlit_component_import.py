@@ -32,20 +32,19 @@ def test_importing_run_streamlit_does_not_load_cpn_graph_component():
             sys.path.pop(0)
 
 
-def test_parse_visualizer_args_dynamic_flags():
+def test_parse_visualizer_args_root_only():
     repo_root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(repo_root))
     try:
+        if "run_streamlit" in sys.modules:
+            del sys.modules["run_streamlit"]
         mod = importlib.import_module("run_streamlit")
-        args = mod.parse_visualizer_args(
-            ["--root", "simulate_mini", "--dynamic"]
-        )
+        args = mod.parse_visualizer_args(["--root", "simulate_mini"])
         assert args.root == Path("simulate_mini")
-        assert args.dynamic is True
+        assert not hasattr(args, "dynamic")
 
         defaults = mod.parse_visualizer_args([])
         assert defaults.root is None
-        assert defaults.dynamic is False
 
         blank = mod.parse_visualizer_args(["--root", ""])
         assert blank.root is None

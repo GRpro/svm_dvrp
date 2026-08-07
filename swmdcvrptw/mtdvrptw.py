@@ -40,14 +40,6 @@ from swmdcvrptw.algorithms import (
     default_batch_algorithm,
 )
 from swmdcvrptw.sim_user import (
-    P_HIGH_0,
-    P_HIGH_1,
-    P_HIGH_2,
-    P_HIGH_3,
-    P_LOW,
-    P_NORMAL,
-    client_cap_full,
-    client_cap_overflow,
     find_client_state,
     find_route,
     parse_client_line,
@@ -55,12 +47,24 @@ from swmdcvrptw.sim_user import (
     parse_partition_timed_ms,
     parse_route_line,
     parse_vehicle_id_ms,
-    sensor_measure_period,
     update_client_states,
     update_route_map,
-    vehicle_cap_max,
 )
 from swmdcvrptw import cpn_tokens
+
+# Transition priorities (module constants; not NetConfig fields).
+P_HIGH_0 = 100
+P_HIGH_1 = 200
+P_HIGH_2 = 300
+P_HIGH_3 = 400
+P_NORMAL = 1000
+P_LOW = 10000
+
+# Default capacity / sensor knobs (NetConfig field defaults).
+DEFAULT_VEHICLE_CAP_MAX = 20000
+DEFAULT_CLIENT_CAP_FULL = 4000
+DEFAULT_CLIENT_CAP_OVERFLOW = 5000
+DEFAULT_SENSOR_MEASURE_PERIOD = 3600
 
 
 def _read_lines(path: str | Path) -> List[str]:
@@ -101,10 +105,10 @@ class NetConfig:
     load_route_states: Callable[[int], Sequence[Any]]
     batch_algorithm: BatchAlgorithm = field(default_factory=default_batch_algorithm)
     dynamic_algorithm: DynamicAlgorithm = field(default_factory=DefaultDynamicAlgorithm)
-    vehicle_cap_max: int = vehicle_cap_max
-    client_cap_full: int = client_cap_full
-    client_cap_overflow: int = client_cap_overflow
-    sensor_measure_period: int = sensor_measure_period
+    vehicle_cap_max: int = DEFAULT_VEHICLE_CAP_MAX
+    client_cap_full: int = DEFAULT_CLIENT_CAP_FULL
+    client_cap_overflow: int = DEFAULT_CLIENT_CAP_OVERFLOW
+    sensor_measure_period: int = DEFAULT_SENSOR_MEASURE_PERIOD
     dynamic_enabled: bool = False
     # Max OCC Handle attempts (attempt <= N may Handle; attempt > N → Skip).
     dynamic_max_attempts: int = 3
@@ -118,12 +122,6 @@ class NetConfig:
     dynamic_handle_delay: int = 120
     service_seconds: int = 180
     unload_seconds: int = 360
-    p_high_0: int = P_HIGH_0
-    p_high_1: int = P_HIGH_1
-    p_high_2: int = P_HIGH_2
-    p_high_3: int = P_HIGH_3
-    p_normal: int = P_NORMAL
-    p_low: int = P_LOW
 
     def __post_init__(self) -> None:
         disable = (
@@ -167,12 +165,12 @@ class NetConfig:
         env["dynamic_disable_at"] = self.dynamic_disable_at
         env["SERVICE_SECONDS"] = self.service_seconds
         env["UNLOAD_SECONDS"] = self.unload_seconds
-        env["P_HIGH_0"] = self.p_high_0
-        env["P_HIGH_1"] = self.p_high_1
-        env["P_HIGH_2"] = self.p_high_2
-        env["P_HIGH_3"] = self.p_high_3
-        env["P_NORMAL"] = self.p_normal
-        env["P_LOW"] = self.p_low
+        env["P_HIGH_0"] = P_HIGH_0
+        env["P_HIGH_1"] = P_HIGH_1
+        env["P_HIGH_2"] = P_HIGH_2
+        env["P_HIGH_3"] = P_HIGH_3
+        env["P_NORMAL"] = P_NORMAL
+        env["P_LOW"] = P_LOW
 
     @classmethod
     def from_defaults(
@@ -181,10 +179,10 @@ class NetConfig:
         batch_routes_path: str | Path | None = None,
         batch_algorithm: BatchAlgorithm | None = None,
         dynamic_algorithm: DynamicAlgorithm | None = None,
-        vehicle_cap_max: int = vehicle_cap_max,
-        client_cap_full: int = client_cap_full,
-        client_cap_overflow: int = client_cap_overflow,
-        sensor_measure_period: int = sensor_measure_period,
+        vehicle_cap_max: int = DEFAULT_VEHICLE_CAP_MAX,
+        client_cap_full: int = DEFAULT_CLIENT_CAP_FULL,
+        client_cap_overflow: int = DEFAULT_CLIENT_CAP_OVERFLOW,
+        sensor_measure_period: int = DEFAULT_SENSOR_MEASURE_PERIOD,
         dynamic_enabled: bool = False,
         dynamic_max_attempts: int = 3,
         horizon_seconds: int = 604800,
@@ -193,12 +191,6 @@ class NetConfig:
         dynamic_handle_delay: int = 120,
         service_seconds: int = 180,
         unload_seconds: int = 360,
-        p_high_0: int = P_HIGH_0,
-        p_high_1: int = P_HIGH_1,
-        p_high_2: int = P_HIGH_2,
-        p_high_3: int = P_HIGH_3,
-        p_normal: int = P_NORMAL,
-        p_low: int = P_LOW,
     ) -> "NetConfig":
         """File-backed loaders from ``swmdcvrptw.sim_user`` paths, with overridable knobs."""
         import swmdcvrptw.sim_user as sim_user
@@ -246,12 +238,6 @@ class NetConfig:
             dynamic_handle_delay=dynamic_handle_delay,
             service_seconds=service_seconds,
             unload_seconds=unload_seconds,
-            p_high_0=p_high_0,
-            p_high_1=p_high_1,
-            p_high_2=p_high_2,
-            p_high_3=p_high_3,
-            p_normal=p_normal,
-            p_low=p_low,
         )
 
 def build_net(user_code, config: NetConfig):
@@ -277,12 +263,6 @@ def build_net(user_code, config: NetConfig):
     dynamic_enabled = config.dynamic_enabled
     SERVICE_SECONDS = config.service_seconds
     UNLOAD_SECONDS = config.unload_seconds
-    P_HIGH_0 = config.p_high_0
-    P_HIGH_1 = config.p_high_1
-    P_HIGH_2 = config.p_high_2
-    P_HIGH_3 = config.p_high_3
-    P_NORMAL = config.p_normal
-    P_LOW = config.p_low
 
     cs_definitions = """
     colset UNIT = unit;

@@ -105,7 +105,6 @@ def test_dynamic_client_request_token_matches_colorset():
 
 def test_dynamic_algorithm_disabled_by_default():
     global_mod = _load_global_module()
-    assert global_mod.dynamic_enabled is False
 
     cpn, _marking, context = _build_net(global_mod)
     assert context.env["dynamic_enabled"] is False
