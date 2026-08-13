@@ -90,11 +90,20 @@ def test_ocel_project_main_writes_csvs(tmp_path, capsys):
         "client_served": [],
         "dynamic_requests": [],
     }
+    fake_cfg = MagicMock()
+    fake_cfg.vehicle_cap_max = 20000
+    fake_cfg.client_cap_full = 990
+    fake_cfg.client_cap_overflow = 1100
     with (
         patch.object(mod.OcelIndex, "from_path", return_value=MagicMock()),
-        patch.object(mod, "project_all_metrics", return_value=fake),
+        patch.object(mod, "project_all_metrics", return_value=fake) as project,
+        patch("swmdcvrptw.run_config.load_build_config", return_value=fake_cfg),
     ):
         code = mod.main(["--root", str(tmp_path)])
+    project.assert_called_once()
+    assert project.call_args.kwargs["client_cap_full"] == 990
+    assert project.call_args.kwargs["client_cap_overflow"] == 1100
+    assert project.call_args.kwargs["vehicle_cap_max"] == 20000
 
     assert code == 0
     for name in FAMILY_CSV_FILES.values():

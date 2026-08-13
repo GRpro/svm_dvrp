@@ -14,6 +14,10 @@ _DEFAULT_CSV = "metric_vehicle_unloads.csv"
 def compute(path):
     # Load the data
     unload_data = pd.read_csv(path)
+    if unload_data.empty:
+        print("\n=== Unload Metrics ===")
+        print("No unload events.")
+        return
 
     # --- Define metrics to compute
     metrics = {

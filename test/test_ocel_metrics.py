@@ -133,6 +133,7 @@ def test_parse_token_id_route_and_vehicle_route():
 
 def test_parse_token_id_bare_identifier():
     assert parse_token_id("c3") == "c3"
+    assert parse_token_id("вул. Басейна 17") == "вул. Басейна 17"
 
 
 def test_parse_token_id_malformed_raises():

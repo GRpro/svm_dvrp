@@ -117,7 +117,7 @@ def parse_token_id(oid: Any) -> Any:
     try:
         return ast.literal_eval(text)
     except (SyntaxError, ValueError) as exc:
-        if text.isidentifier():
+        if text.isidentifier() or not text[:1] in "{[(":
             return text
         raise OcelProjectError(f"malformed OCEL object id: {text[:120]!r}") from exc
 
@@ -703,7 +703,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: OCEL not found: {ocel_path}", file=sys.stderr)
         return 1
 
-    metrics = project_all_metrics(OcelIndex.from_path(ocel_path))
+    from swmdcvrptw.run_config import load_build_config
+
+    config = load_build_config(paths)
+    metrics = project_all_metrics(
+        OcelIndex.from_path(ocel_path),
+        vehicle_cap_max=config.vehicle_cap_max,
+        client_cap_full=config.client_cap_full,
+        client_cap_overflow=config.client_cap_overflow,
+    )
     written = write_family_csvs(metrics, metric_dir)
     for name, rows in metrics.items():
         print(f"{name}: {len(rows)} rows → {written[name]}")
