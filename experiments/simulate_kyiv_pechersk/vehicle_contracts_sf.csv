@@ -1,0 +1,2 @@
+vehicle_id,max_working_time,min_rest_time_between_working_periods,max_collections_per_working_period
+v1,86400,0,0

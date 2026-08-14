@@ -13,6 +13,7 @@
 | `routes_config/` | Batch-train contracts (inputs)                                          |
 | `simulate/` | Default full simulation run root                                        |
 | `simulate_mini/` | One-vehicle sample run root                                             |
+| `experiments/` | Extra `--root` folders; each folder has its own README                  |
 | `run_streamlit.py` | Streamlit visualizer simulator                                          |
 | `run_sim_ocel.py` | Batch simulator, which produces OCEL file                               |
 | `swmdcvrptw/sim_user.py` | CPN user callbacks / path bindings                                      |

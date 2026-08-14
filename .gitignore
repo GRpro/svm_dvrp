@@ -14,3 +14,11 @@ CONCEPTS.md
 cpn-py.code-workspace
 docs
 legacy
+.ipynb_checkpoints/
+
+# Generated experiment run trees (rematerialize / re-simulate locally)
+experiments/**/cells/
+experiments/**/results/
+
+# Notebook-rendered charts (rebuilt from panel.csv)
+experiments/**/figures/*.png

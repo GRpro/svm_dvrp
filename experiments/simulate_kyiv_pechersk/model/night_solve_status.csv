@@ -1,0 +1,8 @@
+night,status
+Sun22,greedy stops=9 tasks=6 finish=6607 overtime_s=0
+Mon22,greedy stops=68 tasks=59 finish=125697 overtime_s=3297
+Tue22,greedy stops=54 tasks=47 finish=202438 overtime_s=0
+Wed22,greedy stops=58 tasks=50 finish=293290 overtime_s=0
+Thu22,greedy stops=50 tasks=43 finish=374627 overtime_s=0
+Fri22,greedy stops=61 tasks=53 finish=466393 overtime_s=0
+Sat22,greedy stops=113 tasks=101 finish=576910 overtime_s=22510
