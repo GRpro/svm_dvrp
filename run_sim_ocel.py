@@ -78,7 +78,18 @@ def run_ocel_export(
 
     cpn, marking, context = build_net(user_mod, config)
     random.seed(seed)
-    ocel = simulate_cpn_to_ocel(cpn, marking, context)
+    # ROUTES is the full map token. Attaching it to every Drive inflates the OCEL.
+    # metric.ocel_project reads hop distance/time from route_states.csv instead.
+    # Keep ROUTES in the log only when that CSV is absent.
+    skip_object_types = (
+        {"ROUTES"} if (paths.root / "route_states.csv").is_file() else set()
+    )
+    ocel = simulate_cpn_to_ocel(
+        cpn,
+        marking,
+        context,
+        skip_object_types=skip_object_types,
+    )
     write_ocel2(ocel, str(out))
 
     n_events = len(ocel.events) if ocel.events is not None else 0

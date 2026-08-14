@@ -262,6 +262,62 @@ def _find_route(routes: Sequence[Dict[str, Any]], from_loc: str, to_loc: str) ->
     raise OcelProjectError(f"no ROUTE from={from_loc!r} to={to_loc!r}")
 
 
+def load_route_lookup(path: Path | str) -> Dict[Tuple[str, str], Dict[str, Any]]:
+    """Map (from, to) → {from, to, e_dist, e_time} from ``route_states.csv``."""
+    lookup: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    with Path(path).open(encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            lookup[(row["from"], row["to"])] = {
+                "from": row["from"],
+                "to": row["to"],
+                "e_dist": int(row["distance_m"]),
+                "e_time": int(row["duration_traffic_s"]),
+            }
+    return lookup
+
+
+def _route_for_drive(
+    s_loc: str,
+    e_loc: str,
+    routes_lists: Sequence[Any],
+    route_lookup: Optional[Mapping[Tuple[str, str], Mapping[str, Any]]],
+    eid: str,
+) -> Mapping[str, Any]:
+    if routes_lists:
+        return _find_route(routes_lists[0], s_loc, e_loc)
+    if route_lookup is not None:
+        hit = route_lookup.get((s_loc, e_loc))
+        if hit is None:
+            raise OcelProjectError(f"no ROUTE from={s_loc!r} to={e_loc!r}")
+        return hit
+    raise OcelProjectError(f"Drive {eid}: missing ROUTES object")
+
+
+def _vehicle_route_tokens(objs: Mapping[str, List[Any]]) -> List[Any]:
+    """Drive before/after from VEHICLE_ROUTE, or CurrentRoutes snapshots.
+
+    The first Drive after a dynamic insert can still hold the pre-insert
+    100+ stop token on Waiting. A size cap used to drop that oid; CurrentRoutes
+    (VEHICLE_ROUTES) still has both snapshots.
+    """
+    tokens = list(objs.get("VEHICLE_ROUTE") or [])
+    if len(tokens) >= 2:
+        return tokens
+    extra: List[Any] = []
+    for item in objs.get("VEHICLE_ROUTES") or []:
+        if isinstance(item, list):
+            extra.extend(item)
+        else:
+            extra.append(item)
+    if len(extra) >= 2:
+        return extra
+    merged = list(tokens)
+    for tok in extra:
+        if tok not in merged:
+            merged.append(tok)
+    return merged
+
+
 def _drive_before_after(vehicle_routes: Sequence[Any]) -> Tuple[Any, Any]:
     by_id: Dict[str, List[Any]] = {}
     for vr in vehicle_routes:
@@ -284,17 +340,19 @@ def _drive_before_after(vehicle_routes: Sequence[Any]) -> Tuple[Any, Any]:
     return before, after
 
 
-def project_drive_routes(index: OcelIndex) -> List[Dict[str, Any]]:
+def project_drive_routes(
+    index: OcelIndex,
+    route_lookup: Optional[Mapping[Tuple[str, str], Mapping[str, Any]]] = None,
+) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
     for ev in index.iter_events("execute_route.Drive"):
         objs = index.domain_objects_by_type(ev["eid"])
-        before, after = _drive_before_after(objs.get("VEHICLE_ROUTE", []))
+        before, after = _drive_before_after(_vehicle_route_tokens(objs))
         s_loc = _vehicle_from_route(before)["loc"]["id"]
         e_loc = _vehicle_from_route(after)["loc"]["id"]
-        routes_lists = objs.get("ROUTES", [])
-        if not routes_lists:
-            raise OcelProjectError(f"Drive {ev['eid']}: missing ROUTES object")
-        route = _find_route(routes_lists[0], s_loc, e_loc)
+        route = _route_for_drive(
+            s_loc, e_loc, objs.get("ROUTES", []), route_lookup, ev["eid"]
+        )
         t0 = ev["sim_time"]
         rows.append(
             {
@@ -311,7 +369,7 @@ def project_drive_routes(index: OcelIndex) -> List[Dict[str, Any]]:
 
 
 def _vehicle_for_state_event(activity: str, objs: Dict[str, List[Any]]) -> Dict[str, Any]:
-    vrs = objs.get("VEHICLE_ROUTE", [])
+    vrs = _vehicle_route_tokens(objs)
     if not vrs:
         raise OcelProjectError(f"{activity}: missing VEHICLE_ROUTE")
     if activity == "execute_route.Drive":
@@ -622,9 +680,10 @@ def project_all_metrics(
     vehicle_cap_max: int = DEFAULT_VEHICLE_CAP_MAX,
     client_cap_full: int = DEFAULT_CLIENT_CAP_FULL,
     client_cap_overflow: int = DEFAULT_CLIENT_CAP_OVERFLOW,
+    route_lookup: Optional[Mapping[Tuple[str, str], Mapping[str, Any]]] = None,
 ) -> Dict[str, List[Dict[str, Any]]]:
     return {
-        "drive_routes": project_drive_routes(index),
+        "drive_routes": project_drive_routes(index, route_lookup=route_lookup),
         "vehicle_unloads": project_vehicle_unloads(
             index, vehicle_cap_max=vehicle_cap_max
         ),
@@ -706,11 +765,14 @@ def main(argv: list[str] | None = None) -> int:
     from swmdcvrptw.run_config import load_build_config
 
     config = load_build_config(paths)
+    route_csv = paths.root / "route_states.csv"
+    route_lookup = load_route_lookup(route_csv) if route_csv.is_file() else None
     metrics = project_all_metrics(
         OcelIndex.from_path(ocel_path),
         vehicle_cap_max=config.vehicle_cap_max,
         client_cap_full=config.client_cap_full,
         client_cap_overflow=config.client_cap_overflow,
+        route_lookup=route_lookup,
     )
     written = write_family_csvs(metrics, metric_dir)
     for name, rows in metrics.items():

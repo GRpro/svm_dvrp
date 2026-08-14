@@ -1,4 +1,6 @@
 pandas
+matplotlib
+ipykernel
 googlemaps
 python-dotenv
 plotly

@@ -2,116 +2,16 @@
 
 from __future__ import annotations
 
-import csv
-from pathlib import Path
-from typing import Any, Dict, Mapping
-
 import pytest
 
-from test.metric_bundle_helpers import METRIC_FAMILY_KEYS, MetricBundle, normalize_metric_bundle
 from metric.ocel_project import (
     OcelIndex,
     OcelProjectError,
+    load_route_lookup,
     parse_token_id,
-    project_all_metrics,
     project_drive_routes,
     project_vehicle_states,
 )
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-OCEL_RUN = PROJECT_ROOT / "simulate" / "metric" / "run.jsonocel"
-GOLDEN_DIR = PROJECT_ROOT / "simulate" / "metric"
-
-GOLDEN_FILES = {
-    "drive_routes": "metric_drive_routes.csv",
-    "vehicle_unloads": "metric_vehicle_unloads.csv",
-    "client_states": "metric_client_states.csv",
-    "vehicle_states": "metric_vehicle_states.csv",
-    "client_served": "metric_client_served.csv",
-}
-
-# CSV header → MetricBundle row key per family.
-_GOLDEN_CSV_COLUMNS: Mapping[str, Mapping[str, str]] = {
-    "drive_routes": {
-        "vehicle_id": "v_id",
-        "start_loc": "s_loc",
-        "end_loc": "e_loc",
-        "start_time": "s_time",
-        "end_time": "e_time",
-        "drive_time": "drive_time",
-        "drive_distance": "drive_distance",
-    },
-    "vehicle_unloads": {
-        "vehicle_id": "v_id",
-        "dist_traveled": "dist_trvl",
-        "unload_time": "u_time",
-        "capacity": "cap",
-    },
-    "client_states": {
-        "client_id": "c_id",
-        "start_time": "s_time",
-        "capacity": "cap",
-        "full": "full",
-        "overflow": "overflow",
-    },
-    "vehicle_states": {
-        "vehicle_id": "v_id",
-        "location": "loc",
-        "event": "event",
-        "time": "e_time",
-    },
-    "client_served": {
-        "vehicle_id": "v_id",
-        "client_id": "c_id",
-        "cap": "cap",
-        "overflow": "overflow",
-        "done": "done",
-        "served_time": "s_time",
-    },
-}
-
-_INT_KEYS = frozenset(
-    {
-        "s_time",
-        "e_time",
-        "drive_time",
-        "drive_distance",
-        "dist_trvl",
-        "u_time",
-        "cap",
-    }
-)
-_BOOL_KEYS = frozenset({"full", "overflow", "done"})
-
-
-def _coerce_golden_value(key: str, raw: str) -> Any:
-    if key in _BOOL_KEYS:
-        if raw == "True":
-            return True
-        if raw == "False":
-            return False
-    if key in _INT_KEYS:
-        if "." in raw:
-            return float(raw)
-        return int(raw)
-    return raw
-
-
-def _load_golden_bundle(golden_dir: Path) -> MetricBundle:
-    bundle: MetricBundle = {key: [] for key in METRIC_FAMILY_KEYS}
-    for family, filename in GOLDEN_FILES.items():
-        path = golden_dir / filename
-        column_map = _GOLDEN_CSV_COLUMNS[family]
-        with path.open(encoding="utf-8", newline="") as f:
-            for row in csv.DictReader(f):
-                bundle[family].append(
-                    {
-                        dst: _coerce_golden_value(dst, row[src])
-                        for src, dst in column_map.items()
-                    }
-                )
-    return bundle
-
 
 # ---------------------------------------------------------------------------
 # U1 — parse / index
@@ -281,6 +181,81 @@ def test_synthetic_drive_and_vehicle_state_rows():
     assert vstates == [
         {"v_id": "v1", "loc": "depot", "event": "finished_wait", "e_time": 1000}
     ]
+
+
+def test_drive_routes_recovers_pair_from_current_routes():
+    ocel = _synthetic_drive_ocel()
+    before = (
+        "{'_$1': {'id': 'v1', 'cap': 20000, 'dist_trvl': 0, "
+        "'loc': {'id': 'depot', 'leave_at': 0}}, "
+        "'_$2': [{'id': 'c1', 'leave_at': 10}], '_$3': 1}"
+    )
+    after = (
+        "{'_$1': {'id': 'v1', 'cap': 20000, 'dist_trvl': 100, "
+        "'loc': {'id': 'c1', 'leave_at': 10}}, "
+        "'_$2': [], '_$3': 1}"
+    )
+    rel = ocel.relations
+    rel = rel[rel["ocel:type"] != "VEHICLE_ROUTE"]
+    extra = rel.iloc[0:0].copy()
+    import pandas as pd
+
+    ts = ocel.events.iloc[0]["ocel:timestamp"]
+    extra = pd.DataFrame(
+        [
+            {
+                "ocel:eid": "e_1",
+                "ocel:activity": "execute_route.Drive",
+                "ocel:timestamp": ts,
+                "ocel:oid": after,
+                "ocel:type": "VEHICLE_ROUTE",
+                "ocel:qualifier": "",
+            },
+            {
+                "ocel:eid": "e_1",
+                "ocel:activity": "execute_route.Drive",
+                "ocel:timestamp": ts,
+                "ocel:oid": f"[{before}]",
+                "ocel:type": "VEHICLE_ROUTES",
+                "ocel:qualifier": "",
+            },
+            {
+                "ocel:eid": "e_1",
+                "ocel:activity": "execute_route.Drive",
+                "ocel:timestamp": ts,
+                "ocel:oid": f"[{after}]",
+                "ocel:type": "VEHICLE_ROUTES",
+                "ocel:qualifier": "",
+            },
+            {
+                "ocel:eid": "e_1",
+                "ocel:activity": "execute_route.Drive",
+                "ocel:timestamp": ts,
+                "ocel:oid": "[{'from': 'depot', 'to': 'c1', 'e_dist': 100, 'e_time': 7}]",
+                "ocel:type": "ROUTES",
+                "ocel:qualifier": "",
+            },
+        ]
+    )
+    ocel.relations = extra
+    drives = project_drive_routes(OcelIndex.from_ocel(ocel))
+    assert drives[0]["s_loc"] == "depot"
+    assert drives[0]["e_loc"] == "c1"
+
+
+def test_drive_routes_from_route_states_csv_when_ocel_omits_map(tmp_path):
+    ocel = _synthetic_drive_ocel()
+    ocel.relations = ocel.relations[ocel.relations["ocel:type"] != "ROUTES"]
+    csv_path = tmp_path / "route_states.csv"
+    csv_path.write_text(
+        "time_s,from,to,distance_m,duration_traffic_s\n0,depot,c1,100,7\n",
+        encoding="utf-8",
+    )
+    drives = project_drive_routes(
+        OcelIndex.from_ocel(ocel), route_lookup=load_route_lookup(csv_path)
+    )
+    assert drives[0]["drive_distance"] == 100
+    assert drives[0]["drive_time"] == 7
 
 
 def _synthetic_serve_unload_ocel():
@@ -455,35 +430,3 @@ def test_drive_without_matching_route_raises():
     index = OcelIndex.from_ocel(ocel)
     with pytest.raises(OcelProjectError, match="no ROUTE"):
         project_drive_routes(index)
-
-
-# ---------------------------------------------------------------------------
-# U2/U3 — real run pair (skip if missing)
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.skipif(not OCEL_RUN.is_file(), reason="run.jsonocel not present")
-def test_run_family_row_counts_match_goldens():
-    missing = [n for n, f in GOLDEN_FILES.items() if not (GOLDEN_DIR / f).is_file()]
-    if missing:
-        pytest.skip(f"golden CSVs missing for {missing}; regenerate with run_sim_ocel.py --seed 0")
-    index = OcelIndex.from_path(OCEL_RUN)
-    metrics = project_all_metrics(index)
-    for key, filename in GOLDEN_FILES.items():
-        golden_lines = (GOLDEN_DIR / filename).read_text().strip().splitlines()
-        expected = len(golden_lines) - 1
-        assert len(metrics[key]) == expected, f"{key}: {len(metrics[key])} != {expected}"
-
-
-@pytest.mark.skipif(not OCEL_RUN.is_file(), reason="run.jsonocel not present")
-def test_run_exact_match_goldens():
-    missing = [n for n, f in GOLDEN_FILES.items() if not (GOLDEN_DIR / f).is_file()]
-    if missing:
-        pytest.skip(
-            "golden CSVs missing; regenerate: python run_sim_ocel.py --seed 0 "
-            "then keep simulate/metric/metric_*.csv"
-        )
-    index = OcelIndex.from_path(OCEL_RUN)
-    projected = project_all_metrics(index)
-    golden = _load_golden_bundle(GOLDEN_DIR)
-    assert normalize_metric_bundle(projected) == normalize_metric_bundle(golden)

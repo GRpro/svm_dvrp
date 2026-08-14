@@ -322,6 +322,14 @@ def handle_dynamic_request(requests: DynamicClientRequests, routes: VehicleRoute
 #         ))
 #     return update_groups
 
+def _is_current_anchor(route: VehicleRoute, after_location: Location) -> bool:
+    current = route.loc()
+    return (
+        after_location.id == current.id
+        and after_location.leave_at == current.leave_at
+    )
+
+
 def apply_route_update(routes: VehicleRoutes, group: RouteUpdateGroup) -> RouteUpdateResult:
     """
         Apply an atomic set of route updates produced by `handle_dynamic_request`.
@@ -371,8 +379,11 @@ def apply_route_update(routes: VehicleRoutes, group: RouteUpdateGroup) -> RouteU
             * If *any* update fails, **no update is applied** and *all* requests
               are scheduled for retry.
         - **Anchor replacement**:
-            * The tail of the vehicle's route *after* the given `after_location`
-              is replaced wholesale by `updated_locations`.
+            * If `after_location` matches the vehicle's current location
+              (id and `leave_at`), the entire future list is replaced by
+              `updated_locations`.
+            * Otherwise the tail *after* the first future location with that
+              id is replaced wholesale by `updated_locations`.
             * The `after_location` itself is not modified.
         - **Concurrency control**:
             * The `expected_version` of each update is checked against the current
@@ -432,8 +443,10 @@ def apply_route_update(routes: VehicleRoutes, group: RouteUpdateGroup) -> RouteU
             fail_reason = APPLY_FAIL_VERSION_MISMATCH
             group_applied = False
             break
-        # Location existence check
-        if update.after_location.id not in [loc.id for loc in route.future_locs()]:
+        # Location existence check: current location or a future id.
+        if not _is_current_anchor(route, update.after_location) and (
+            update.after_location.id not in [loc.id for loc in route.future_locs()]
+        ):
             print(f"After location {update.after_location.id} not found in vehicle {update.id}'s route")
             fail_reason = APPLY_FAIL_LOST_ANCHOR
             group_applied = False
@@ -442,11 +455,23 @@ def apply_route_update(routes: VehicleRoutes, group: RouteUpdateGroup) -> RouteU
     if group_applied:
         for update in group.updates:
             route = id_to_route[update.id]
-            # Find index of from_location
-            index = next(i for i, loc in enumerate(route.future_locs()) if loc.id == update.after_location.id)
-            # Replace tail after that location with new_clients
-            print(f"Applying update to vehicle {update.id} after location {update.after_location.id} at index {index}")
-            route.locations.locations[index + 1:] = update.updated_locations
+            if _is_current_anchor(route, update.after_location):
+                print(
+                    f"Applying update to vehicle {update.id} after current "
+                    f"{update.after_location.id}"
+                )
+                route.locations.locations[:] = update.updated_locations
+            else:
+                index = next(
+                    i
+                    for i, loc in enumerate(route.future_locs())
+                    if loc.id == update.after_location.id
+                )
+                print(
+                    f"Applying update to vehicle {update.id} after location "
+                    f"{update.after_location.id} at index {index}"
+                )
+                route.locations.locations[index + 1 :] = update.updated_locations
             route.version += 1
     else:
         retried_requests.extend([DynamicClientRequest(r.client_request, r.attempt + 1) for r in group.related_requests])

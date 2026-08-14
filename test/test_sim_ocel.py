@@ -83,11 +83,38 @@ def test_run_ocel_export_wires_build_simulate_write(sim_ocel_mod, tmp_path):
     assert load_cfg.call_args.args[0].root == (PROJECT_ROOT / "simulate").resolve()
     build_net.assert_called_once_with(user_mod, fake_config)
     seed_fn.assert_called_once_with(42)
-    simulate.assert_called_once_with(fake_cpn, fake_marking, fake_context)
+    simulate.assert_called_once_with(
+        fake_cpn, fake_marking, fake_context, skip_object_types=set()
+    )
     write_ocel2.assert_called_once_with(fake_ocel, str(out))
     assert result == out
     assert out.parent.is_dir()
     assert call_order == ["seed:42", "simulate"]
+
+
+def test_run_ocel_export_skips_routes_when_route_states_exist(sim_ocel_mod, tmp_path):
+    (tmp_path / "route_states.csv").write_text("ok\n", encoding="utf-8")
+    fake_ocel = MagicMock()
+    fake_ocel.events = []
+    with (
+        patch.object(sim_ocel_mod, "load_build_config", return_value=object()),
+        patch.object(
+            sim_ocel_mod,
+            "build_net",
+            return_value=(object(), object(), object()),
+        ),
+        patch.object(sim_ocel_mod, "simulate_cpn_to_ocel", return_value=fake_ocel) as simulate,
+        patch.object(sim_ocel_mod, "write_ocel2"),
+        patch.object(sim_ocel_mod.random, "seed"),
+    ):
+        sim_ocel_mod.run_ocel_export(
+            MagicMock(),
+            output_path=tmp_path / "out.jsonocel",
+            seed=0,
+            project_root=PROJECT_ROOT,
+            root=tmp_path,
+        )
+    assert simulate.call_args.kwargs["skip_object_types"] == {"ROUTES"}
 
 
 def test_run_ocel_export_uses_default_path_when_output_omitted(sim_ocel_mod, tmp_path):
