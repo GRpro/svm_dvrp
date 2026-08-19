@@ -121,11 +121,25 @@ def execute(user_code, config: NetConfig | None = None) -> None:
         default_enabled=False,
     )
     viz.register_monitor(
+        "Handle enabled",
+        lambda cpn, marking: True,
+        before=True,
+        transition_name="dynamic_algorithm.DynamicRequestHandle",
+        default_enabled=False,
+    )
+    viz.register_monitor(
+        "Accept enabled",
+        lambda cpn, marking: True,
+        before=True,
+        transition_name="dynamic_algorithm.Accept",
+        default_enabled=False,
+    )
+    viz.register_monitor(
         "WriteInput enabled",
         lambda cpn, marking: True,
         before=True,
         transition_name="batch_algorithm.WriteInput",
-        default_enabled=True,
+        default_enabled=False,
     )
     viz.render(height=800)
 

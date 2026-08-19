@@ -90,9 +90,9 @@ def update_group(expected_version: int = 1) -> RouteUpdateGroup:
         updates=[
             VehicleRouteUpdate(
                 id="v1",
-                after_location=Location(id="c1", leave_at=100),
+                after_location=Location(id="c2", leave_at=200),
                 updated_locations=[
-                    Location(id="cX", leave_at=110),
+                    Location(id="cX", leave_at=210),
                     Location(id="depot", leave_at=310),
                 ],
                 expected_version=expected_version,
@@ -250,7 +250,20 @@ def dynamic_race_world(*, group: RouteUpdateGroup | None = None, handle_delay: i
         locs=[{"id": "c2", "leave_at": 200}, {"id": "depot", "leave_at": 300}],
     )
     marking.set_tokens("main.CurrentRoutes", [[route]])
-    marking.set_tokens("main.Map", [[{"from": "c1", "to": "c2", "e_time": 1, "e_dist": 2}]])
+    marking.set_tokens("execute_route.Waiting", [route])
+    marking.set_tokens(
+        "main.Map",
+        [[
+            {"from": "c1", "to": "c2", "e_time": 1, "e_dist": 2},
+            {"from": "c2", "to": "depot", "e_time": 1, "e_dist": 2},
+            {"from": "c2", "to": "cX", "e_time": 1, "e_dist": 1},
+            {"from": "cX", "to": "depot", "e_time": 1, "e_dist": 1},
+        ]],
+    )
+    marking.set_tokens(
+        "main.ClientStates",
+        [[{"id": "c1", "cap": 10}, {"id": "c2", "cap": 10}, {"id": "cX", "cap": 10}]],
+    )
     marking.set_tokens(
         "dynamic_algorithm.InProgress",
         [{"_$1": {"c_id": "cX", "r_time": 50, "overflow": False}, "_$2": 1}],
@@ -298,9 +311,18 @@ def dynamic_inflight_world():
     waiting = route_token("v1", "c1", leave_at=80, locs=[{"id": "c2", "leave_at": 200}])
     marking.set_tokens("execute_route.Serving", [serving])
     marking.set_tokens("execute_route.Waiting", [waiting])
-    marking.set_tokens("main.ClientStates", [[{"id": "c1", "cap": 10}, {"id": "c2", "cap": 10}]])
+    marking.set_tokens(
+        "main.ClientStates",
+        [[{"id": "c1", "cap": 10}, {"id": "c2", "cap": 10}, {"id": "cX", "cap": 10}]],
+    )
     marking.set_tokens("main.CurrentRoutes", [[waiting]])
-    marking.set_tokens("main.Map", [[{"from": "c1", "to": "c2", "e_time": 1, "e_dist": 2}]])
+    marking.set_tokens(
+        "main.Map",
+        [[
+            {"from": "c1", "to": "c2", "e_time": 1, "e_dist": 2},
+            {"from": "c2", "to": "cX", "e_time": 1, "e_dist": 1},
+        ]],
+    )
     marking.set_tokens(
         "dynamic_algorithm.InProgress",
         [{"_$1": {"c_id": "cX", "r_time": 50, "overflow": False}, "_$2": 1}],
@@ -311,7 +333,7 @@ def dynamic_inflight_world():
 
 
 def dynamic_stale_world():
-    """Seeded Apply-ready OCC mismatch (Pending versions 2, update still expects 1)."""
+    """Seeded Apply-ready OCC mismatch (live list versions 2, update still expects 1)."""
     cpn, marking, context = dynamic_race_world(group=update_group(expected_version=1), handle_delay=2)
     current = tokens(marking, "main.CurrentRoutes")[0]
     bumped = []
@@ -336,9 +358,8 @@ def dynamic_stale_world():
         ],
         "related_requests": [dcr_to_token(request) for request in group.related_requests],
     }
-    marking.set_tokens("main.CurrentRoutes", [])
+    marking.set_tokens("main.CurrentRoutes", [bumped])
     marking.set_tokens("dynamic_algorithm.InProgress", [])
-    marking.set_tokens("dynamic_algorithm.PendingCurrentRoutes", [bumped])
     marking.set_tokens(
         "dynamic_algorithm.RouteUpdateGroup",
         [rug],

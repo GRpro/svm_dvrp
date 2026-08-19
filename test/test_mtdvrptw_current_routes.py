@@ -1,10 +1,8 @@
-"""CurrentRoutes holder: untimed list, upsert writers, Pending hold until Apply."""
+"""CurrentRoutes holder: untimed list, upsert writers, live-list Handle/Apply."""
 
 import importlib
 import sys
 from pathlib import Path
-
-import pytest
 
 from swmdcvrptw.cpn_tokens import (
     current_routes_find,
@@ -55,7 +53,7 @@ def test_vehicle_routes_colorset_untimed_route_timed():
     cpn, _marking, _ctx = _build()
     assert cpn.get_place_by_name("main.CurrentRoutes").colorset.timed is False
     assert cpn.get_place_by_name("execute_route.Driving").colorset.timed is True
-    assert cpn.get_place_by_name("dynamic_algorithm.PendingCurrentRoutes").colorset.timed is False
+    assert cpn.get_place_by_name("dynamic_algorithm.PendingCurrentRoutes") is None
 
 
 def test_start_route_upserts_without_duplicate_vehicle():
@@ -99,10 +97,11 @@ def test_serve_upserts_current_routes_immediately_and_delays_serving_arc():
     assert len(cr) == 1
     updated = current_routes_find(cr[0], "v1")
     assert updated is not None
-    vehicle, locs, _ = vehicle_route_product_parts(updated)
+    vehicle, locs, ver = vehicle_route_product_parts(updated)
     assert vehicle["cap"] == 4900
     # unload head when remaining capacity and no further clients
     assert locs and locs[0]["id"] == "unload"
+    assert ver == 2
 
     serving = marking.get_multiset("execute_route.Serving").tokens
     assert len(serving) == 1
@@ -174,7 +173,7 @@ def test_serve_then_wait_at_client_no_double_service_when_leave_at_zero_extra():
     assert waiting[0].timestamp == leave_at
 
 
-def test_handle_with_updates_holds_pending_until_apply():
+def test_handle_with_updates_keeps_current_routes_and_delays_rug():
     from dataclasses import replace
 
     from common.datatype import Location, RouteUpdateGroup, VehicleRouteUpdate
@@ -185,10 +184,9 @@ def test_handle_with_updates_holds_pending_until_apply():
         updates=[
             VehicleRouteUpdate(
                 id="v1",
-                after_location=Location(id="c1", leave_at=100),
+                after_location=Location(id="c2", leave_at=200),
                 updated_locations=[
-                    Location(id="cX", leave_at=110),
-                    Location(id="c2", leave_at=210),
+                    Location(id="cX", leave_at=210),
                     Location(id="depot", leave_at=310),
                 ],
                 expected_version=1,
@@ -207,6 +205,7 @@ def test_handle_with_updates_holds_pending_until_apply():
     config = replace(
         NetConfig.from_defaults(),
         dynamic_algorithm=StubDynamic(),
+        dynamic_handle_delay=45,
     )
     cpn, marking, context = _build(config=config)
     route = _route(
@@ -227,20 +226,24 @@ def test_handle_with_updates_holds_pending_until_apply():
         context,
     )
 
-    assert _tokens(marking, "main.CurrentRoutes") == []
-    pending = _tokens(marking, "dynamic_algorithm.PendingCurrentRoutes")
-    assert len(pending) == 1
-    assert len(_tokens(marking, "dynamic_algorithm.RouteUpdateGroup")) == 1
+    current = _tokens(marking, "main.CurrentRoutes")
+    assert len(current) == 1
+    assert cpn.get_place_by_name("dynamic_algorithm.PendingCurrentRoutes") is None
+    rugs = marking.get_multiset("dynamic_algorithm.RouteUpdateGroup").tokens
+    assert len(rugs) == 1
+    assert rugs[0].timestamp == 60 + 45
 
-    marking.global_clock += 120
-    # time() tracks marking.global_clock
+    marking.global_clock += 45
     cpn.fire_transition(
         cpn.get_transition_by_name("dynamic_algorithm.ApplyRouteUpdate"),
         marking,
         context,
     )
-    assert _tokens(marking, "dynamic_algorithm.PendingCurrentRoutes") == []
-    assert len(_tokens(marking, "main.CurrentRoutes")) == 1
+    cr = _tokens(marking, "main.CurrentRoutes")
+    assert len(cr) == 1
+    _vs, locs, ver = vehicle_route_product_parts(cr[0][0])
+    assert [loc["id"] for loc in locs] == ["c2", "cX", "depot"]
+    assert ver == 2
 
 
 def test_dynamic_handle_delay_from_net_config():
@@ -251,7 +254,7 @@ def test_dynamic_handle_delay_from_net_config():
     config = replace(NetConfig.from_defaults(), dynamic_handle_delay=45)
     cpn, _marking, _ctx = _build(config=config)
     t = cpn.get_transition_by_name("dynamic_algorithm.DynamicRequestHandle")
-    assert t.transition_delay == 45
+    assert t.transition_delay == 0
 
 
 def test_handle_ignore_restores_current_routes():
@@ -267,6 +270,132 @@ def test_handle_ignore_restores_current_routes():
         marking,
         context,
     )
-    assert _tokens(marking, "dynamic_algorithm.PendingCurrentRoutes") == []
+    assert cpn.get_place_by_name("dynamic_algorithm.PendingCurrentRoutes") is None
     assert len(_tokens(marking, "main.CurrentRoutes")) == 1
     assert _tokens(marking, "dynamic_algorithm.RouteUpdateGroup") == []
+
+
+def test_drive_uses_list_remaining_not_waiting_token():
+    cpn, marking, context = _build()
+    waiting = _route(
+        "v1",
+        "c1",
+        leave_at=100,
+        locs=[{"id": "cX", "leave_at": 110}, {"id": "c2", "leave_at": 200}],
+        version=1,
+    )
+    live = _route(
+        "v1",
+        "c1",
+        leave_at=100,
+        locs=[{"id": "c2", "leave_at": 200}, {"id": "depot", "leave_at": 300}],
+        version=1,
+    )
+    marking.set_tokens("execute_route.Waiting", [waiting])
+    marking.set_tokens("main.CurrentRoutes", [[live]])
+    marking.set_tokens(
+        "main.Map",
+        [[
+            {"from": "c1", "to": "c2", "e_time": 10, "e_dist": 2},
+            {"from": "c1", "to": "cX", "e_time": 5, "e_dist": 1},
+        ]],
+    )
+
+    cpn.fire_transition(cpn.get_transition_by_name("execute_route.Drive"), marking, context)
+    driving = _tokens(marking, "execute_route.Driving")
+    assert len(driving) == 1
+    vehicle, locs, ver = vehicle_route_product_parts(driving[0])
+    assert vehicle["loc"]["id"] == "c2"
+    assert [loc["id"] for loc in locs] == ["depot"]
+    assert ver == 1
+    live_after = current_routes_find(_tokens(marking, "main.CurrentRoutes")[0], "v1")
+    _vs, live_locs, live_ver = vehicle_route_product_parts(live_after)
+    assert live_ver == 1
+    assert [loc["id"] for loc in live_locs] == ["depot"]
+
+
+def test_drive_after_apply_follows_new_remaining():
+    cpn, marking, context = _build()
+    waiting = _route(
+        "v1",
+        "c2",
+        leave_at=200,
+        locs=[{"id": "depot", "leave_at": 300}],
+        version=2,
+    )
+    live = _route(
+        "v1",
+        "c2",
+        leave_at=200,
+        locs=[{"id": "cX", "leave_at": 210}, {"id": "depot", "leave_at": 310}],
+        version=2,
+    )
+    marking.set_tokens("execute_route.Waiting", [waiting])
+    marking.set_tokens("main.CurrentRoutes", [[live]])
+    marking.set_tokens(
+        "main.Map",
+        [[{"from": "c2", "to": "cX", "e_time": 8, "e_dist": 3}]],
+    )
+
+    cpn.fire_transition(cpn.get_transition_by_name("execute_route.Drive"), marking, context)
+    vehicle, locs, ver = vehicle_route_product_parts(_tokens(marking, "execute_route.Driving")[0])
+    assert vehicle["loc"]["id"] == "cX"
+    assert [loc["id"] for loc in locs] == ["depot"]
+    assert ver == 2
+
+
+def test_serve_keeps_list_remaining_and_bumps_version():
+    cpn, marking, context = _build()
+    driving = _route(
+        "v1",
+        "c1",
+        leave_at=1000,
+        locs=[{"id": "c2", "leave_at": 2000}],
+        cap=5000,
+        version=1,
+    )
+    live = _route(
+        "v1",
+        "c1",
+        leave_at=1000,
+        locs=[{"id": "unload", "leave_at": 0}, {"id": "c2", "leave_at": 2000}],
+        cap=5000,
+        version=1,
+    )
+    marking.set_tokens("execute_route.Driving", [driving])
+    marking.set_tokens("main.ClientStates", [[{"id": "c1", "cap": 100}]])
+    marking.set_tokens("main.CurrentRoutes", [[live]])
+
+    cpn.fire_transition(cpn.get_transition_by_name("execute_route.Serve"), marking, context)
+    updated = current_routes_find(_tokens(marking, "main.CurrentRoutes")[0], "v1")
+    vehicle, locs, ver = vehicle_route_product_parts(updated)
+    assert vehicle["cap"] == 4900
+    assert [loc["id"] for loc in locs] == ["unload", "c2"]
+    assert ver == 1
+
+
+def test_park_does_not_drop_vehicle_when_list_remaining_nonempty():
+    cpn, marking, context = _build()
+    driving = _route(
+        "v1",
+        "depot",
+        leave_at=0,
+        locs=[],
+        cap=20000,
+        version=1,
+    )
+    live = _route(
+        "v1",
+        "depot",
+        leave_at=0,
+        locs=[{"id": "c2", "leave_at": 200}],
+        cap=20000,
+        version=2,
+    )
+    marking.set_tokens("execute_route.Driving", [driving])
+    marking.set_tokens("main.CurrentRoutes", [[live]])
+
+    cpn.fire_transition(cpn.get_transition_by_name("execute_route.Park"), marking, context)
+    cr = _tokens(marking, "main.CurrentRoutes")
+    assert current_routes_find(cr[0], "v1") is not None
+    assert _tokens(marking, "execute_route.FinishedRoute") == []

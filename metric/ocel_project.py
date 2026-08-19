@@ -541,6 +541,7 @@ def project_dynamic_requests(index: OcelIndex) -> List[Dict[str, Any]]:
                 },
             )
 
+    # freeze_seconds: Handle fire → Apply fire elapsed (planning wait), not list mutex occupancy.
     pending_freeze: Dict[Tuple[str, int], int] = {}
     for ev in index.iter_events("dynamic_algorithm.DynamicRequestHandle"):
         objs = index.domain_objects_by_type(ev["eid"])

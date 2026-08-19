@@ -62,13 +62,17 @@ def _next_stop_rest_map():
         RouteKey("c1", "r1"): RouteMetadata(distance=50, time=50),
         RouteKey("r1", "c2"): RouteMetadata(distance=50, time=50),
         RouteKey("c2", "depot"): RouteMetadata(distance=10, time=10),
+        RouteKey("c2", "r1"): RouteMetadata(distance=50, time=50),
+        RouteKey("r1", "depot"): RouteMetadata(distance=50, time=50),
         RouteKey("c1", "r2"): RouteMetadata(distance=40, time=40),
         RouteKey("r1", "r2"): RouteMetadata(distance=20, time=20),
         RouteKey("r2", "c2"): RouteMetadata(distance=40, time=40),
+        RouteKey("c2", "r2"): RouteMetadata(distance=40, time=40),
+        RouteKey("r2", "depot"): RouteMetadata(distance=40, time=40),
     }
 
 
-def test_next_stop_inserts_after_current_at_rest():
+def test_next_stop_inserts_after_loc1_at_rest():
     from common.datatype import (
         ClientRequest,
         DynamicClientRequest,
@@ -98,10 +102,10 @@ def test_next_stop_inserts_after_current_at_rest():
     )
     assert group is not None
     update = group.updates[0]
-    assert update.after_location == Location("c1", 100)
-    assert [loc.id for loc in update.updated_locations] == ["r1", "c2", "depot"]
-    assert update.updated_locations[0].leave_at == 150
-    assert update.updated_locations[1].leave_at == 200 + 90
+    assert update.after_location == Location("c2", 200)
+    assert [loc.id for loc in update.updated_locations] == ["r1", "depot"]
+    assert update.updated_locations[0].leave_at == 250
+    assert update.updated_locations[1].leave_at == 300
 
 
 def test_next_stop_inserts_after_in_flight_current():
@@ -124,6 +128,8 @@ def test_next_stop_inserts_after_in_flight_current():
         RouteKey("c2", "r1"): RouteMetadata(distance=30, time=30),
         RouteKey("r1", "c3"): RouteMetadata(distance=30, time=30),
         RouteKey("c3", "depot"): RouteMetadata(distance=10, time=10),
+        RouteKey("c3", "r1"): RouteMetadata(distance=30, time=30),
+        RouteKey("r1", "depot"): RouteMetadata(distance=30, time=30),
     }
     routes = VehicleRoutes(
         [
@@ -140,8 +146,8 @@ def test_next_stop_inserts_after_in_flight_current():
     group = NextStopDynamicAlgorithm().handle(requests, routes, Map(edges))
     assert group is not None
     update = group.updates[0]
-    assert update.after_location == Location("c2", 200)
-    assert [loc.id for loc in update.updated_locations] == ["r1", "c3", "depot"]
+    assert update.after_location == Location("c3", 300)
+    assert [loc.id for loc in update.updated_locations] == ["r1", "depot"]
 
 
 def test_next_stop_missing_map_edge_returns_none():
@@ -196,6 +202,41 @@ def test_next_stop_missing_new_to_next_omits_request():
             VehicleRoute(
                 state=VehicleState("v1", 0, 0, Location("c1", 100)),
                 locations=Locations([Location("c2", 200), Location("depot", 300)]),
+                version=1,
+            )
+        ]
+    )
+    requests = DynamicClientRequests(
+        [DynamicClientRequest(ClientRequest("r1", 50, False), 1)]
+    )
+    assert NextStopDynamicAlgorithm().handle(requests, routes, Map(edges)) is None
+
+
+def test_next_stop_single_future_stop_returns_none():
+    from common.datatype import (
+        ClientRequest,
+        DynamicClientRequest,
+        DynamicClientRequests,
+        Location,
+        Locations,
+        Map,
+        RouteKey,
+        RouteMetadata,
+        VehicleRoute,
+        VehicleRoutes,
+        VehicleState,
+    )
+
+    edges = {
+        RouteKey("c1", "r1"): RouteMetadata(distance=10, time=10),
+        RouteKey("r1", "depot"): RouteMetadata(distance=10, time=10),
+        RouteKey("c1", "depot"): RouteMetadata(distance=10, time=10),
+    }
+    routes = VehicleRoutes(
+        [
+            VehicleRoute(
+                state=VehicleState("v1", 0, 0, Location("c1", 100)),
+                locations=Locations([Location("depot", 300)]),
                 version=1,
             )
         ]
@@ -270,5 +311,6 @@ def test_next_stop_two_requests_fifo_after_current():
     )
     assert group is not None
     ids = [loc.id for loc in group.updates[0].updated_locations]
+    assert group.updates[0].after_location == Location("c2", 200)
     assert ids[:2] == ["r1", "r2"]
 

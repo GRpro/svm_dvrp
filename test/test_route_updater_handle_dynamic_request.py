@@ -296,6 +296,19 @@ class TestRouteUpdaterHandleDynamicRequest(unittest.TestCase):
                                                                  r_time=100,
                                                                  overflow=True), 1)]), result)
 
+    def test_skips_vehicle_with_at_most_one_future_stop(self):
+        vehicle_routes = VehicleRoutes(vehicle_routes=[
+            VehicleRoute(
+                state=VehicleState("v1", 0, 0, Location("c1", 3600)),
+                locations=Locations([Location("depot", 7200)]),
+                version=1,
+            )
+        ])
+        client_requests = DynamicClientRequests(client_requests=[
+            DynamicClientRequest(ClientRequest("cX", 100, True), 1)
+        ])
+        self.assertIsNone(handle_dynamic_request(client_requests, vehicle_routes, self.map))
+
 
 if __name__ == "__main__":
     unittest.main()

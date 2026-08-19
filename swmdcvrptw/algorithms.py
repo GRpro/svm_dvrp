@@ -28,7 +28,19 @@ class BatchAlgorithm(Protocol):
 
 
 class DynamicAlgorithm(Protocol):
-    """Planning + apply for the dynamic subnet."""
+    """Planning + apply for the dynamic subnet.
+
+    At Handle, each vehicle is ``loc`` then remaining. ``loc`` is already
+    committed (in-flight Drive dest, or where the vehicle is). ``loc1`` is
+    ``future[0]`` — the first stop *after* ``loc``, not the hop in ``loc``.
+    Do not rewrite ``loc`` or insert as that hop; earliest legal splice is
+    after loc1. ``after_location`` is a remaining stop (``id`` + ``leave_at``),
+    never current ``loc`` at Handle: next-stop uses loc1; cheapest-detour uses
+    the earliest modified remaining index. ``apply`` never writes ``loc``: if
+    the anchor is now ``loc``, replace remaining with ``updated_locations``;
+    if it is still in remaining, splice after it; else reject the group. See
+    README “Dynamic algorithm”.
+    """
 
     def handle(
         self,
@@ -97,7 +109,7 @@ def _plan_next_stop(
     routes: VehicleRoutes,
     city_map: Map,
 ) -> Optional[RouteUpdateGroup]:
-    """Insert each request immediately after current, FIFO prefix, if edges exist."""
+    """Insert each request immediately after loc1 (future[0]), FIFO prefix, if edges exist."""
     vehicles = list(routes.vehicle_routes)
     if not vehicles or not requests.client_requests:
         return None
@@ -107,15 +119,19 @@ def _plan_next_stop(
     )
     vehicle = vehicles[0]
     future = list(vehicle.future_locs())
+    if len(future) <= 1:
+        return None
+    loc1 = future[0]
     prefix_len = 0
     accepted: list[DynamicClientRequest] = []
 
     for dynamic_req in sorted_requests:
         req = dynamic_req.client_request
-        loc_from = vehicle.loc() if prefix_len == 0 else future[prefix_len - 1]
-        if prefix_len >= len(future):
+        insert_at = prefix_len + 1
+        if insert_at >= len(future):
             continue
-        loc_to = future[prefix_len]
+        loc_from = future[insert_at - 1]
+        loc_to = future[insert_at]
         to_req = city_map.lookup(loc_from.id, req.c_id)
         from_req = city_map.lookup(req.c_id, loc_to.id)
         if not to_req or not from_req:
@@ -127,14 +143,14 @@ def _plan_next_stop(
         )
         insert_loc = Location(id=req.c_id, leave_at=loc_from.leave_at + to_req.time)
         depot_after = next(
-            (j for j in range(prefix_len, len(future)) if future[j].id == "depot"),
+            (j for j in range(insert_at, len(future)) if future[j].id == "depot"),
             len(future),
         )
         updated: list[Location] = []
         for i, loc in enumerate(future):
-            if i == prefix_len:
+            if i == insert_at:
                 updated.append(insert_loc)
-            if i < prefix_len:
+            if i < insert_at:
                 updated.append(loc)
             elif i < depot_after and loc.id != "depot":
                 updated.append(Location(id=loc.id, leave_at=loc.leave_at + delay))
@@ -150,8 +166,8 @@ def _plan_next_stop(
         updates=[
             VehicleRouteUpdate(
                 id=vehicle.id(),
-                after_location=vehicle.loc(),
-                updated_locations=future,
+                after_location=loc1,
+                updated_locations=future[1:],
                 expected_version=vehicle.version,
             )
         ],
@@ -161,7 +177,7 @@ def _plan_next_stop(
 
 @dataclass(frozen=True)
 class NextStopDynamicAlgorithm:
-    """Insert the new client as the next stop after the vehicle's current location."""
+    """Insert the new client as the next stop after loc1 (future[0]), never as immediate next."""
 
     def handle(
         self,

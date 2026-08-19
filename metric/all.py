@@ -1,7 +1,7 @@
 """CSV-only metrics analysis orchestrator.
 
 Requires family CSVs already written by ``python -m metric.ocel_project``.
-Runs the five family analyzers in-process, then optionally opens the diagram.
+Runs the six family analyzers in-process, then optionally opens the diagram.
 """
 
 from __future__ import annotations

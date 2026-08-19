@@ -72,4 +72,6 @@ def test_repo_simulate_mini_factory():
     assert cfg.dynamic_enabled is True
     assert cfg.horizon_seconds == 8000
     assert cfg.dynamic_disable_at == 4000
-    assert cfg.dynamic_handle_delay == 0
+    assert cfg.dynamic_handle_delay == 500
+    assert cfg.service_seconds == 180
+    assert cfg.unload_seconds == 360

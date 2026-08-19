@@ -1,8 +1,7 @@
-"""simulate_mini-shaped showcase: inserted + planner_ignored + planned serves.
+"""simulate_mini OCC showcase: Wave A lost_anchor + Wave B version_mismatch.
 
 Disk fixture (``simulate_mini/`` + ``config.py``) is the operator source of truth.
-In-memory ``_showcase_config`` keeps the same topology (c1 insertable / c3
-ignored / c2 planned) with compressed timings for CI — not a timing twin.
+In-memory ``_showcase_config`` keeps the same topology and non-zero delays.
 """
 
 from __future__ import annotations
@@ -10,7 +9,6 @@ from __future__ import annotations
 import importlib
 import shutil
 from collections import Counter
-from itertools import permutations
 from pathlib import Path
 
 import pm4py
@@ -26,43 +24,51 @@ from swmdcvrptw.simulation_paths import SimulationPaths
 from test.e2e.runner import (
     MAP_EDGE,
     client_state,
+    pairwise_map_edges,
     restore_sim_paths,
     run_sim_pipeline,
 )
 
-# Compressed CI timings (topology-equivalent; not equal to disk refill@3500).
-REFILL_AT = 1000
-CLIENT_CAP_FULL = 100
-SENSOR_PERIOD = 1120
-HORIZON_SECONDS = 5000
-# Close admit after first Measure opportunity (same idea as disk disable_at=4000).
-IN_MEMORY_DYNAMIC_DISABLE_AT = 1500
+REFILL_AT = 3500
+CLIENT_CAP_FULL = 4000
+SENSOR_PERIOD = 3600
+HORIZON_SECONDS = 8000
+IN_MEMORY_DYNAMIC_DISABLE_AT = 4000
+HANDLE_DELAY = 500
 
 MINI_ROOT = Path(__file__).resolve().parents[2] / "simulate_mini"
 
 
 def _showcase_map_edges():
-    """c1 has cheap trip-2 insert (c2→c1→unload); c3 has no trip-2 insert edges."""
-    edges = [
-        {"from": a, "to": b, "e_dist": MAP_EDGE, "e_time": MAP_EDGE}
-        for a, b in permutations(["depot", "unload", "c1", "c2"], 2)
-    ]
+    """Complete graph; cheap Wave A triangles; expensive unload→c1 / c1→depot."""
+    edges = pairwise_map_edges(
+        ["depot", "unload", "c1", "c2", "c3", "c4"], edge=MAP_EDGE
+    )
+    cheap = {
+        ("c2", "c1"): 10,
+        ("c1", "unload"): 10,
+        ("c1", "c3"): 5,
+        ("c3", "c2"): 5,
+        ("unload", "c3"): 5,
+        ("c3", "depot"): 5,
+    }
+    expensive = {
+        ("unload", "c1"): 500,
+        ("c1", "depot"): 500,
+        ("c2", "c3"): 500,
+        ("c3", "unload"): 500,
+    }
     for e in edges:
-        if (e["from"], e["to"]) == ("c2", "c1"):
-            e["e_dist"] = e["e_time"] = 10
-        if (e["from"], e["to"]) == ("c1", "unload"):
-            e["e_dist"] = e["e_time"] = 10
-        if (e["from"], e["to"]) in (("unload", "c1"), ("c1", "depot")):
-            e["e_dist"] = e["e_time"] = 500
-    edges += [
-        {"from": "depot", "to": "c3", "e_dist": 100, "e_time": 100},
-        {"from": "c3", "to": "depot", "e_dist": 100, "e_time": 100},
-    ]
+        key = (e["from"], e["to"])
+        if key in cheap:
+            e["e_dist"] = e["e_time"] = cheap[key]
+        elif key in expensive:
+            e["e_dist"] = e["e_time"] = expensive[key]
     return edges
 
 
 def _showcase_config(*, dynamic_enabled: bool = True) -> NetConfig:
-    clients = ["c1", "c2", "c3"]
+    clients = ["c1", "c2", "c3", "c4"]
     route = VehicleRoute(
         state=VehicleState(
             vehicle_id="v1",
@@ -76,22 +82,24 @@ def _showcase_config(*, dynamic_enabled: bool = True) -> NetConfig:
                 Location("c2", 560),
                 Location("unload", 1020),
                 Location("depot", 1120),
-                Location("c2", 1400),
-                Location("unload", 2140),
-                Location("depot", 2240),
+                Location("c2", 5000),
+                Location("unload", 5460),
+                Location("depot", 5560),
             ]
         ),
     )
     states_by_partition = {
         0: [
-            client_state("c1", 50),
-            client_state("c2", 50),
-            client_state("c3", 0),
+            client_state("c1", 2000),
+            client_state("c2", 2000),
+            client_state("c3", 4000),
+            client_state("c4", 0),
         ],
         REFILL_AT: [
-            client_state("c1", 100),
+            client_state("c1", 4000),
             client_state("c2", 0),
-            client_state("c3", 100),
+            client_state("c3", 0),
+            client_state("c4", 4000),
         ],
     }
     return NetConfig(
@@ -111,38 +119,49 @@ def _showcase_config(*, dynamic_enabled: bool = True) -> NetConfig:
         sensor_measure_period=SENSOR_PERIOD,
         horizon_seconds=HORIZON_SECONDS,
         dynamic_disable_at=IN_MEMORY_DYNAMIC_DISABLE_AT,
-        dynamic_handle_delay=0,
+        dynamic_handle_delay=HANDLE_DELAY,
     )
 
 
 def _assert_showcase_outcomes(dyn_rows, projected, *, horizon: int, handle_delay: int):
     by_outcome = Counter(r["outcome"] for r in dyn_rows)
-    assert by_outcome.get("inserted", 0) == 1
-    assert by_outcome.get("planner_ignored", 0) == 1
-    assert len(dyn_rows) == 2
+    assert by_outcome.get("inserted", 0) == 3
+    assert by_outcome.get("planner_ignored", 0) == 0
+    assert len(dyn_rows) == 3
 
-    inserted = next(r for r in dyn_rows if r["outcome"] == "inserted")
-    ignored = next(r for r in dyn_rows if r["outcome"] == "planner_ignored")
-    assert inserted["c_id"] == "c1"
-    assert ignored["c_id"] == "c3"
-    for r in dyn_rows:
-        assert int(r["r_time"]) <= horizon
+    by_id = {r["c_id"]: r for r in dyn_rows}
+    assert set(by_id) == {"c1", "c3", "c4"}
+
+    wave_a = by_id["c3"]
+    assert wave_a["outcome"] == "inserted"
+    assert int(wave_a["attempts"]) >= 2
+    assert wave_a.get("fail_reason") == "lost_anchor"
+    wave_b = [by_id["c1"], by_id["c4"]]
+    assert all(r["outcome"] == "inserted" for r in wave_b)
+    first_ok = [r for r in wave_b if int(r["attempts"]) == 1]
+    retried = [r for r in wave_b if r.get("fail_reason") == "version_mismatch"]
+    assert len(first_ok) == 1
+    assert len(retried) == 1
+    assert int(retried[0]["attempts"]) >= 2
+    wave_a_done = int(wave_a["outcome_time"])
+    for r in wave_b:
+        assert int(r["accept_time"]) > wave_a_done
         if r.get("accept_time") not in (None, ""):
             assert int(r["accept_time"]) <= horizon
-    assert int(inserted.get("freeze_seconds") or 0) == handle_delay
+    assert int(first_ok[0].get("freeze_seconds") or 0) >= handle_delay
+
+    for r in dyn_rows:
+        assert int(r["r_time"]) <= horizon
 
     served = Counter(row["c_id"] for row in projected["client_served"])
     assert served["c1"] >= 1
     assert served["c2"] >= 1
-    # Insert splice: cheap c2→c1 (in-memory) or unload→c1 (disk trip-2 timing).
     assert any(
-        (r["s_loc"] == "c2" and r["e_loc"] == "c1")
-        or (r["s_loc"] == "unload" and r["e_loc"] == "c1")
-        for r in projected["drive_routes"]
+        r["s_loc"] == "c1" and r["e_loc"] == "c2" for r in projected["drive_routes"]
     )
 
 
-def test_dynamic_showcase_inserted_and_planner_ignored(tmp_path):
+def test_dynamic_showcase_occ_waves(tmp_path):
     sim_user = importlib.import_module("swmdcvrptw.sim_user")
     config = _showcase_config(dynamic_enabled=True)
     with restore_sim_paths(sim_user):
@@ -162,8 +181,8 @@ def test_dynamic_showcase_inserted_and_planner_ignored(tmp_path):
 
         ocel = pm4py.read_ocel2(str(ocel_path))
         acts = ocel.events["ocel:activity"].value_counts()
-        assert int(acts.get("dynamic_algorithm.Accept", 0)) >= 2
-        assert int(acts.get("dynamic_algorithm.ApplyRouteUpdate", 0)) >= 1
+        assert int(acts.get("dynamic_algorithm.Accept", 0)) >= 3
+        assert int(acts.get("dynamic_algorithm.ApplyRouteUpdate", 0)) >= 4
 
 
 def test_simulate_mini_files_dynamic_showcase(tmp_path):
@@ -186,7 +205,9 @@ def test_simulate_mini_files_dynamic_showcase(tmp_path):
         config = load_build_config(paths)
         assert config.dynamic_enabled is True
         assert config.dynamic_disable_at == 4000
-        assert config.dynamic_handle_delay == 0
+        assert config.dynamic_handle_delay == 500
+        assert config.service_seconds == 180
+        assert config.unload_seconds == 360
         ocel_path, projected = run_sim_pipeline(
             sim_user,
             fixture,
@@ -203,8 +224,8 @@ def test_simulate_mini_files_dynamic_showcase(tmp_path):
 
         ocel = pm4py.read_ocel2(str(ocel_path))
         acts = ocel.events["ocel:activity"].value_counts()
-        assert int(acts.get("dynamic_algorithm.Accept", 0)) >= 2
-        assert int(acts.get("dynamic_algorithm.ApplyRouteUpdate", 0)) >= 1
+        assert int(acts.get("dynamic_algorithm.Accept", 0)) >= 3
+        assert int(acts.get("dynamic_algorithm.ApplyRouteUpdate", 0)) >= 4
 
 
 def test_dynamic_showcase_without_dynamic_no_accept(tmp_path):

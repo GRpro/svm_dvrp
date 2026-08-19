@@ -118,7 +118,8 @@ class NetConfig:
     # None disable_at resolves to horizon_seconds in __post_init__.
     dynamic_enable_at: int = 0
     dynamic_disable_at: int | None = None
-    # Transition delay (sim seconds) on DynamicRequestHandle.
+    # Transition delay on DynamicRequestHandle is always 0; planning wait is
+    # the timed RouteUpdateGroup output (`rug @+ dynamic_handle_delay`).
     dynamic_handle_delay: int = 120
     service_seconds: int = 180
     unload_seconds: int = 360
@@ -163,6 +164,7 @@ class NetConfig:
         env["horizon_seconds"] = self.horizon_seconds
         env["dynamic_enable_at"] = self.dynamic_enable_at
         env["dynamic_disable_at"] = self.dynamic_disable_at
+        env["dynamic_handle_delay"] = self.dynamic_handle_delay
         env["SERVICE_SECONDS"] = self.service_seconds
         env["UNLOAD_SECONDS"] = self.unload_seconds
         env["P_HIGH_0"] = P_HIGH_0
@@ -255,6 +257,13 @@ def build_net(user_code, config: NetConfig):
     current_routes_find = cpn_tokens.current_routes_find
     current_routes_upsert = cpn_tokens.current_routes_upsert
     delay_at_location = cpn_tokens.delay_at_location
+
+    def remaining_from_current_routes(vrs, vehicle_id, fallback_clients, fallback_ver):
+        cur_vr = current_routes_find(vrs, vehicle_id)
+        if cur_vr is None:
+            return fallback_clients, fallback_ver
+        _vs, clients, ver = vehicle_route_product_parts(cur_vr)
+        return clients, ver
 
     vehicle_cap_max = config.vehicle_cap_max
     client_cap_full = config.client_cap_full
@@ -361,11 +370,6 @@ def build_net(user_code, config: NetConfig):
     cpn.add_place(place_objs['main.SensorScheduler'])
     place_objs['main.CurrentRoutes'] = Place('main.CurrentRoutes', colorsets['VEHICLE_ROUTES'])
     cpn.add_place(place_objs['main.CurrentRoutes'])
-    # Untimed VEHICLE_ROUTES holder while Apply is pending (wall-clock stays on timed VEHICLE_ROUTE).
-    place_objs['dynamic_algorithm.PendingCurrentRoutes'] = Place(
-        'dynamic_algorithm.PendingCurrentRoutes', colorsets['VEHICLE_ROUTES']
-    )
-    cpn.add_place(place_objs['dynamic_algorithm.PendingCurrentRoutes'])
     place_objs['main.PendingVehicleRoute'] = Place('main.PendingVehicleRoute', colorsets['VEHICLE_ROUTE'])
     cpn.add_place(place_objs['main.PendingVehicleRoute'])
     # Metric collectors: one list token each (CurrentRoutes pattern).
@@ -540,7 +544,11 @@ def build_net(user_code, config: NetConfig):
     def action_serve(inp, out):
         r = inp.r
         c_sts = inp.c_sts
-        vehicle, clients, ver = vehicle_route_product_parts(r)
+        vehicle, r_clients, r_ver = vehicle_route_product_parts(r)
+        clients, ver = remaining_from_current_routes(
+            inp.vrs, vehicle["id"], r_clients, r_ver
+        )
+        orig_clients = clients
 
         # current client/location id
         c = vehicle["loc"]["id"]
@@ -579,7 +587,8 @@ def build_net(user_code, config: NetConfig):
                 "done": False,
             }
 
-            r1 = vehicle_route_product_token(zeroed_vehicle, next_locs, ver)
+            new_ver = ver + 1 if next_locs != orig_clients else ver
+            r1 = vehicle_route_product_token(zeroed_vehicle, next_locs, new_ver)
 
         else:
             # vehicle capacity reduced by full client amount
@@ -608,7 +617,8 @@ def build_net(user_code, config: NetConfig):
                 "done": True,
             }
 
-            r1 = vehicle_route_product_token(reduced_vehicle, next_locs, ver)
+            new_ver = ver + 1 if next_locs != orig_clients else ver
+            r1 = vehicle_route_product_token(reduced_vehicle, next_locs, new_ver)
 
         # output variables
         out.served_client = served_client
@@ -658,7 +668,10 @@ def build_net(user_code, config: NetConfig):
     def action_park(inp, out):
         r = inp.r
         vrs = inp.vrs
-        vehicle, clients, _ver = vehicle_route_product_parts(r)
+        vehicle, r_clients, _ver = vehicle_route_product_parts(r)
+        clients, _list_ver = remaining_from_current_routes(
+            vrs, vehicle["id"], r_clients, 0
+        )
 
         if (len(clients) == 0) and (vehicle["cap"] == vehicle_cap_max):
             new_vrs = current_routes_remove(vrs, vehicle["id"])
@@ -710,9 +723,11 @@ def build_net(user_code, config: NetConfig):
     trans_objs['execute_route.Drive'] = Transition(
         name='execute_route.Drive',
         guard=(
-            'len(r["_$2"]) > 0 and any('
-            'rt["from"] == r["_$1"]["loc"]["id"] and rt["to"] == r["_$2"][0]["id"] '
-            'for rt in rts)'
+            'any('
+            'vr["_$1"]["id"] == r["_$1"]["id"] and len(vr["_$2"]) > 0 and any('
+            'rt["from"] == r["_$1"]["loc"]["id"] and rt["to"] == vr["_$2"][0]["id"] '
+            'for rt in rts) '
+            'for vr in vrs)'
         ),
         variables=['r', 'vrs', 'rts'],
         action=action_drive,
@@ -722,8 +737,13 @@ def build_net(user_code, config: NetConfig):
     cpn.add_transition(trans_objs['execute_route.Drive'])
     def action_unload(inp, out):
         r = inp.r
-        vehicle, clients, ver = vehicle_route_product_parts(r)
+        vehicle, r_clients, r_ver = vehicle_route_product_parts(r)
+        clients, ver = remaining_from_current_routes(
+            inp.vrs, vehicle["id"], r_clients, r_ver
+        )
+        orig_clients = clients
 
+        new_ver = ver + 1 if clients != orig_clients else ver
         new_r = vehicle_route_product_token(
             {
                 "id": vehicle["id"],
@@ -732,7 +752,7 @@ def build_net(user_code, config: NetConfig):
                 "loc": vehicle["loc"],
             },
             clients,
-            ver,
+            new_ver,
         )
 
         out.r1 = new_r
@@ -823,7 +843,7 @@ def build_net(user_code, config: NetConfig):
         guard='len(vrs) > 0 and dcr["_$2"] <= dynamic_max_attempts',
         variables=['dcr', 'vrs', 'rts'],
         action=action_dynamic_algorithm_dynamic_request_handle,
-        transition_delay=config.dynamic_handle_delay,
+        transition_delay=0,
     )
     cpn.add_transition(trans_objs['dynamic_algorithm.DynamicRequestHandle'])
     def action_dynamic_algorithm_apply_route_update(inp, out):
@@ -867,10 +887,14 @@ def build_net(user_code, config: NetConfig):
             for cr in result.retried_requests
         ]
 
-    trans_objs['dynamic_algorithm.ApplyRouteUpdate'] = Transition(name='dynamic_algorithm.ApplyRouteUpdate', guard=None,
-                                                                  variables=['vrs', 'rug'],
-                                                                  action=action_dynamic_algorithm_apply_route_update,
-                                                                  transition_delay=0)
+    trans_objs['dynamic_algorithm.ApplyRouteUpdate'] = Transition(
+        name='dynamic_algorithm.ApplyRouteUpdate',
+        guard=None,
+        variables=['vrs', 'rug'],
+        action=action_dynamic_algorithm_apply_route_update,
+        priority=P_NORMAL,
+        transition_delay=0,
+    )
     cpn.add_transition(trans_objs['dynamic_algorithm.ApplyRouteUpdate'])
     def action_accept(inp, out):
         out.m_handled = list(inp.m_handled) + [inp.cr]
@@ -889,7 +913,7 @@ def build_net(user_code, config: NetConfig):
     trans_objs['dynamic_algorithm.Skip'] = Transition(
         name='dynamic_algorithm.Skip',
         guard='dcr["_$2"] > dynamic_max_attempts',
-        variables=['dcr', 'vrs'],
+        variables=['dcr'],
         action=None,
         transition_delay=0,
     )
@@ -1151,32 +1175,29 @@ def build_net(user_code, config: NetConfig):
                     target=trans_objs['dynamic_algorithm.DynamicRequestHandle'], expression='dcr'))
     cpn.add_arc(Arc(source=trans_objs['dynamic_algorithm.DynamicRequestHandle'], target=place_objs['main.Map'],
                     expression='[rts]'))
-    # Updates path: hold list on Pending until Apply. Ignore path: restore CurrentRoutes immediately.
-    # Bare [] on list colorsets means zero tokens (cpnpy); use [[]] to deposit an empty list token.
-    cpn.add_arc(
-        Arc(
-            source=trans_objs['dynamic_algorithm.DynamicRequestHandle'],
-            target=place_objs['dynamic_algorithm.PendingCurrentRoutes'],
-            expression='[vrs] if dyn_req_res["route_updates"] else []',
-        )
-    )
+    # Handle is a same-step read: always restore CurrentRoutes. Planning wait is the timed rug.
     cpn.add_arc(
         Arc(
             source=trans_objs['dynamic_algorithm.DynamicRequestHandle'],
             target=place_objs['main.CurrentRoutes'],
-            expression='[vrs] if not dyn_req_res["route_updates"] else []',
+            expression='[vrs]',
         )
     )
     cpn.add_arc(Arc(source=trans_objs['dynamic_algorithm.DynamicRequestHandle'],
                     target=place_objs['dynamic_algorithm.IgnoredUnableToHandle'],
                     expression='dyn_req_res["ignored_requests"]'))
-    cpn.add_arc(Arc(source=trans_objs['dynamic_algorithm.DynamicRequestHandle'],
-                    target=place_objs['dynamic_algorithm.RouteUpdateGroup'], expression='dyn_req_res["route_updates"]'))
+    cpn.add_arc(
+        Arc(
+            source=trans_objs['dynamic_algorithm.DynamicRequestHandle'],
+            target=place_objs['dynamic_algorithm.RouteUpdateGroup'],
+            expression='dyn_req_res["route_updates"] @+ dynamic_handle_delay',
+        )
+    )
     cpn.add_arc(Arc(source=place_objs['dynamic_algorithm.RouteUpdateGroup'],
                     target=trans_objs['dynamic_algorithm.ApplyRouteUpdate'], expression='rug'))
     cpn.add_arc(
         Arc(
-            source=place_objs['dynamic_algorithm.PendingCurrentRoutes'],
+            source=place_objs['main.CurrentRoutes'],
             target=trans_objs['dynamic_algorithm.ApplyRouteUpdate'],
             expression='vrs',
         )
@@ -1210,12 +1231,8 @@ def build_net(user_code, config: NetConfig):
     cpn.add_arc(Arc(source=place_objs['dynamic_algorithm.InProgress'], target=trans_objs['dynamic_algorithm.Skip'],
                     expression='dcr'))
     cpn.add_arc(
-        Arc(source=place_objs['main.CurrentRoutes'], target=trans_objs['dynamic_algorithm.Skip'], expression='vrs'))
-    cpn.add_arc(
         Arc(source=trans_objs['dynamic_algorithm.Skip'], target=place_objs['dynamic_algorithm.IgnoredAttemptsExceeded'],
             expression='dcr'))
-    cpn.add_arc(
-        Arc(source=trans_objs['dynamic_algorithm.Skip'], target=place_objs['main.CurrentRoutes'], expression='[vrs]'))
     cpn.add_arc(Arc(source=place_objs['init_route_states.Partitions'], target=trans_objs['init_route_states.Load'],
                     expression='route_partition'))
     cpn.add_arc(Arc(source=trans_objs['init_route_states.Load'], target=place_objs['main.Route'], expression='r0'))

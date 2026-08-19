@@ -102,7 +102,7 @@ python run_sim_ocel.py --root "$SIMULATION_ROOT"
 python run_streamlit.py --root "$SIMULATION_ROOT"
 ```
 
-On `simulate_mini`, that factory is meant to produce both an `inserted` and a `planner_ignored` row in `metric_dynamic_requests.csv` after `metric.ocel_project` (plus planned `c1`/`c2` serves). For a **custom solver**, implement `DynamicAlgorithm` (`handle` / `apply`) as in `swmdcvrptw/algorithms.py`, then return it from `build_config`:
+On `simulate_mini`, that factory is meant to produce three `inserted` rows in `metric_dynamic_requests.csv` after `metric.ocel_project`: Wave A (`c3`, `lost_anchor` then insert) and Wave B (`c1`/`c4`, one `version_mismatch` then insert), plus planned `c1`/`c2` serves. For a **custom solver**, implement `DynamicAlgorithm` (`handle` / `apply`) as in `swmdcvrptw/algorithms.py`, then return it from `build_config`:
 
 ```python
 return NetConfig.from_defaults(
@@ -112,7 +112,7 @@ return NetConfig.from_defaults(
 )
 ```
 
-Lifecycle (Accept → Handle → Apply / Skip) is documented under **Dynamic algorithm** below.
+Lifecycle (Accept → Handle → Apply / Skip), the committed-hop Drive encoding, and the `handle` / `apply` **anchor contract** are documented under **Dynamic algorithm** below. Production `apply` is `apply_route_update`; a custom `apply` must keep the same OCC and loc rules or OCC tests and live Drive will disagree.
 
 ##### 2.3 Other `NetConfig` parameters
 
@@ -141,12 +141,13 @@ CPN-Tools-style timed multiset lines. Example from `simulate_mini`:
 1`"c1"@0
 1`"c2"@0
 1`"c3"@0
+1`"c4"@0
 
 # vehicles.txt
 1`"v1"@0
 ```
 
-`simulate_mini` is a dynamic outcome showcase: planned serves for `c1`/`c2`, refill so Measure emits for `c1` (insert) and `c3` (planner ignore). Its `config.py` enables dynamic mode with a short admit window so `metric.ocel_project` should write **one** `inserted` and **one** `planner_ignored` row (see `simulate_mini/README.md`).
+`simulate_mini` is a dynamic OCC showcase: planned serves for `c1`/`c2`, Wave A insert (`c3` vs Drive), Wave B two concurrent inserts (`c1` refill + `c4`). Its `config.py` enables dynamic mode with a short admit window and non-zero handle/serve/unload delays so `metric.ocel_project` should write **three** `inserted` rows (see `simulate_mini/README.md`).
 
 ##### 2.5 Client-state partitions
 
@@ -187,7 +188,7 @@ python -m input.route_states_sample \
 python run_streamlit.py --root "$SIMULATION_ROOT"
 ```
 
-Re-execs under `python -m streamlit run` so the CPN graph component registers. After the UI loads, use **Import graph layout** to restore node positions from a saved JSON (usually the repo-root `graph-layout.json`, or any layout you exported earlier). Fire enabled transitions from the UI; Reset restores the initial marking. Sample monitors are registered in `run_streamlit.py` (Drive / WriteInput); you may modify the visualizer and add more monitors for inspection. **No metrics** are written from Streamlit — use the OCEL path below for analysis.
+Re-execs under `python -m streamlit run` so the CPN graph component registers. After the UI loads, use **Import graph layout** to restore node positions from a saved JSON (usually the repo-root `graph-layout.json`, or any layout you exported earlier). Fire enabled transitions from the UI; Reset restores the initial marking. Sample monitors are registered in `run_streamlit.py` (Drive / Handle / Accept / WriteInput); all start disabled. You may enable them in the UI or add more for inspection. **No metrics** are written from Streamlit — use the OCEL path below for analysis.
 
 ##### 3.2 Batch simulation → OCEL
 
@@ -283,7 +284,7 @@ This re-execs under `python -m streamlit run` so the CPN graph component registe
 
 **Metrics from OCEL**
 
-Domain metrics are a five-family dict projected from the OCEL (not written live during Streamlit firing). After an OCEL export, run the two-step metrics path:
+Domain metrics are a six-family dict projected from the OCEL (not written live during Streamlit firing). After an OCEL export, run the two-step metrics path:
 
 ```bash
 export SIMULATION_ROOT=simulate_mini   # same root as the OCEL export
@@ -292,7 +293,7 @@ python -m metric.all --root "$SIMULATION_ROOT"
 python -m metric.all --root "$SIMULATION_ROOT" --no-diagram
 ```
 
-`metric.ocel_project` loads `$SIMULATION_ROOT/metric/run.jsonocel`, projects families, and writes CSVs under `$SIMULATION_ROOT/metric/` (`metric_drive_routes.csv`, …). `metric.all` never reads OCEL: it requires those CSVs (plus `$SIMULATION_ROOT/model/metric_vehicle_states_expected.csv`), runs the five analyzers in-process, then opens the Plotly vehicle-state timeline unless `--no-diagram`. Per-family scripts still accept explicit paths or `--root`:
+`metric.ocel_project` loads `$SIMULATION_ROOT/metric/run.jsonocel`, projects families, and writes CSVs under `$SIMULATION_ROOT/metric/` (`metric_drive_routes.csv`, …). `metric.all` never reads OCEL: it requires those CSVs (plus `$SIMULATION_ROOT/model/metric_vehicle_states_expected.csv`), runs the six analyzers in-process, then opens the Plotly vehicle-state timeline unless `--no-diagram`. Per-family scripts still accept explicit paths or `--root`:
 
 ```bash
 python -m metric.vehicle --csv "$SIMULATION_ROOT/metric/metric_drive_routes.csv"
@@ -310,7 +311,7 @@ Historical PyCPN socket bridge code lives under `legacy/` (not used by the in-pr
 
 ### Dynamic algorithm
 
-The `dynamic_algorithm` page admits on-demand client requests into the live plan and tries to splice them into `main.CurrentRoutes`. Timed wait tokens already in flight can still advance; new hops and list writers cannot while the plan is frozen. The solver seam is `NetConfig.dynamic_algorithm`: `handle` plans insertions; `apply` commits or rejects them. Production wraps `dynamic/routes_dynamic.py`; tests inject stubs.
+The `dynamic_algorithm` page admits on-demand client requests into the live plan and tries to splice them into `main.CurrentRoutes`. Handle is a same-step read of the list; planning wait is only the timed `RouteUpdateGroup`. Drive uses a **committed-hop** encoding (below): the hop destination is already `loc` for the whole drive delay. The solver seam is `NetConfig.dynamic_algorithm`: `handle` plans insertions; `apply` commits or rejects them. Production wraps `dynamic/routes_dynamic.py`; tests inject stubs. Custom solvers must follow the **anchor contract** in this section.
 
 This section is a reference for the page (Accept, Handle, Apply, Skip) plus the concurrency model that makes the Handle / Apply split necessary.
 
@@ -321,12 +322,12 @@ flowchart TD
   CR[main.ClientRequest] --> Accept
   Accept -->|"attempt = 1"| IP[dynamic_algorithm.InProgress]
   IP -->|"attempt ≤ N + CurrentRoutes live"| Handle[DynamicRequestHandle]
-  IP -->|"attempt > N + CurrentRoutes live"| Skip
-  Handle -->|updates| Pend[PendingCurrentRoutes + timed RouteUpdateGroup]
+  IP -->|"attempt > N"| Skip
+  Handle -->|updates| Rug[CurrentRoutes restored + timed RouteUpdateGroup]
   Handle -->|no insertion| CRRestore[CurrentRoutes restored immediately]
   Handle --> Ign[IgnoredUnableToHandle]
-  Pend --> Apply[ApplyRouteUpdate]
-  Apply -->|OCC ok| CRCommit[CurrentRoutes replaced, versions +1]
+  Rug --> Apply[ApplyRouteUpdate]
+  Apply -->|OCC ok| CRCommit[CurrentRoutes patched, versions +1]
   Apply -->|"OCC fail attempt+1 ≤ N"| IP
   Apply -->|"OCC fail attempt+1 > N"| Skip
   Skip --> Dump[IgnoredAttemptsExceeded]
@@ -334,30 +335,104 @@ flowchart TD
 
 \(N\) is `NetConfig.dynamic_max_attempts` (default 3).
 
-**Accept.** Guarded by `dynamic_enabled` and a dedup over `metrics.HandledDynamicRequests` (same client, later or equal `r_time` is rejected). Copies the client request onto `InProgress` as `(request, attempt=1)` and puts the original token back on `main.ClientRequest`. Does not touch `CurrentRoutes`, so Accept can fire during a freeze.
+**Accept.** Guarded by `dynamic_enabled` and a dedup over `metrics.HandledDynamicRequests` (same client, later or equal `r_time` is rejected). Copies the client request onto `InProgress` as `(request, attempt=1)` and puts the original token back on `main.ClientRequest`. Does not touch `CurrentRoutes`, so Accept can fire while a rug is in flight.
 
-**DynamicRequestHandle.** Consumes one `InProgress` request (`attempt ≤ N`), the untimed `CurrentRoutes` list, and `Map`. Calls `dynamic_algorithm.handle`. Solver / planning time is `NetConfig.dynamic_handle_delay` (default 120 sim seconds), not travel time: Handle’s `transition_delay` and the **timed** `RouteUpdateGroup` keep Apply disabled until that time elapses. Freeze is visible as soon as Handle has taken the list — before Apply runs.
+**DynamicRequestHandle.** Consumes one `InProgress` request (`attempt ≤ N`), the untimed `CurrentRoutes` list, and `Map`. Calls `dynamic_algorithm.handle`. `transition_delay` is 0: Map and CurrentRoutes are restored in the same fire. Solver / planning time is `NetConfig.dynamic_handle_delay` (default 120 sim seconds), stamped only on the **timed** `RouteUpdateGroup`.
 
-- **Updates path.** Deposits the consumed list on `PendingCurrentRoutes` and the timed `RouteUpdateGroup` (insertions + `expected_version` per vehicle + related requests). Does **not** restore `CurrentRoutes`.
-- **Ignore path (terminal).** Restores the same `CurrentRoutes` token immediately, deposits the request on `IgnoredUnableToHandle`, and never occupies Pending. There is no re-queue from this place.
+- **Updates path.** Puts `[vrs]` back on `CurrentRoutes` and deposits `route_updates @+ dynamic_handle_delay` (insertions + `expected_version` per vehicle + related requests). Drive can start while the rug is not yet ready. What `loc` / loc1 mean on that snapshot is the contract below.
+- **Ignore path (terminal).** Restores the same `CurrentRoutes` token immediately, deposits the request on `IgnoredUnableToHandle`. There is no re-queue from this place.
 
-**ApplyRouteUpdate.** Untimed (`transition_delay=0`). Consumes Pending + the ready `RouteUpdateGroup` and calls `dynamic_algorithm.apply`. Success replaces `CurrentRoutes` with the patched list (each updated vehicle `version + 1`) and returns no retries. Failure leaves the snapshot routes unchanged, unfreezes them back onto `CurrentRoutes`, deposits structured reject reasons on `ApplyRejects` (`version_mismatch` | `missing_vehicle` | `lost_anchor`), and re-queues related requests on `InProgress` with `attempt + 1` for a full re-Handle.
+**ApplyRouteUpdate.** Untimed (`transition_delay=0`). Consumes live `CurrentRoutes` + the ready `RouteUpdateGroup` and calls `dynamic_algorithm.apply`. Success replaces `CurrentRoutes` with the patched list (each updated vehicle `version + 1`) and returns no retries. Failure leaves the live list unchanged, deposits structured reject reasons on `ApplyRejects` (`version_mismatch` | `missing_vehicle` | `lost_anchor`), and re-queues related requests on `InProgress` with `attempt + 1` for a full re-Handle. Apply never rewrites `loc`. Anchors match `id` and `leave_at` on **current** `loc` or a remaining stop (see committed hop and the algorithm contract below).
 
-**Skip.** When `attempt > N`, moves the request to `IgnoredAttemptsExceeded` (OCC abandon). It binds `CurrentRoutes` only to put the list back (no edit), so Skip is disabled while the list is frozen.
+**Skip.** When `attempt > N`, moves the request to `IgnoredAttemptsExceeded` (OCC abandon). It does not bind `CurrentRoutes` — only `InProgress` → `IgnoredAttemptsExceeded` — so Skip can fire while a rug is in flight or while Handle/Apply hold the list.
+
+#### Committed hop (Drive encoding)
+
+Drive does **not** keep the destination in `remaining` for the duration of travel. `Drive.transition_delay` is 0. The action immediately:
+
+1. copies `future[0]` onto `loc` (`id` + `leave_at`),
+2. pops that stop from remaining,
+3. stamps the vehicle token `@+ e_time` on `Driving`.
+
+Until the delay expires, the vehicle is already “at” that stop in `loc`; remaining is the suffix **after** that hop. Serve / Unload / Park then consume that `loc`. So:
+
+- **`future[0]` after Drive has fired is the next stop**, not the hop in progress.
+- **Current-anchor** on Apply is matching `after_location` to **`loc`** (`id` + `leave_at`). Usual success when Drive consumes the Handle anchor before Apply: Drive does not bump `version`, remaining already starts after that stop, and Apply replaces remaining with the planned suffix.
+- **Lost-anchor** is Drive-to-**loc2** (or further): the Handle snapshot’s loc1 is neither `loc` nor still in remaining.
+
+This encoding is why OCC has a current-anchor path. Do not “fix” Drive to leave the destination in remaining; that would remove current-anchor and change every insert site.
+
+#### DynamicAlgorithm contract (anchors)
+
+`handle` is called on a **snapshot** of live `CurrentRoutes` at `DynamicRequestHandle`. The contract exists so planners **do not generate definitely invalid results** by replacing the stop the vehicle is already driving to (or already at). Production `apply` is `apply_route_update`; keep the same OCC and loc rules if you replace it (`swmdcvrptw/algorithms.py`).
+
+**Snapshot when Handle fires.** Each vehicle is `loc` plus remaining after `loc`. Remaining may be empty (no loc1) or length 1 (no loc2). Production Handle skips `len(future) <= 1`.
+
+| Name | What it is |
+|------|------------|
+| **loc** | Committed position: `id` + `leave_at`. After Drive, this **is** the hop in progress. If waiting / serving / unloading / at depot, this is where the vehicle is. Apply **never** writes `loc`. |
+| **remaining** (`future`) | Stops **after** `loc`. The in-flight destination is not in this list. |
+| **loc1** | `future[0]` when present — first remaining stop, not the hop in `loc`. Earliest **legal** insert-after point. |
+| **loc2** | `future[1]` when present. Drive past loc1 before Apply is **lost-anchor**. |
+
+**Definitely invalid:** rewrite `loc`, insert the extra **as** `loc`, or treat remaining as if it still held the in-flight dest. The net would still finish the hop to `loc` while remaining claimed something else.
+
+**Required to stay valid.** Finish the committed hop; only change remaining after it. Earliest legal splice is **after loc1**. Copy `expected_version`; do not bump it in `handle`.
+
+**What to put on the update** (same payload for current-anchor and future-anchor):
+
+| Field | Meaning |
+|-------|---------|
+| `after_location` | The remaining stop the splice follows (`id` + `leave_at`). Must not be current `loc` at Handle time. |
+| `updated_locations` | New remaining **after** that stop (inserted extra + rest of trip). Do not include the anchor stop in the suffix. |
+
+If that stop is still in remaining at Apply, splice after its index. If Drive already consumed it, it is now `loc` (**current-anchor**) and remaining is replaced by the same suffix.
+
+**What Apply does.** Never write `loc`. Remaining-only commit, then `version + 1`. The group applies only if every vehicle exists, versions match, and each `after_location` is still either live `loc` or a remaining stop (`id`+`leave_at`). Otherwise reject the **whole** group (`lost_anchor` / `version_mismatch` / `missing_vehicle`) and leave routes unchanged.
+
+**Shipped policies** (`swmdcvrptw/algorithms.py`):
+
+- **Next-stop** stamps `after_location` = loc1 (`future[0]`) and `updated_locations` = suffix after loc1.
+- **Cheapest-detour** (`DefaultDynamicAlgorithm` / `handle_dynamic_request`) inserts on the cheapest intra-trip edge (trips cut at **depot**, not unload) and stamps `after_location` at the **earliest modified remaining index** — loc1 or later, never `loc`.
+
+Neither models trunk capacity or Serve’s unload insert. `unload` is an ordinary remaining stop. After a Serve-inserted unload, loc1 may be `unload`. `simulate_mini` Wave A is lost-anchor then current-anchor retry; Wave B is version_mismatch then current-anchor retry.
+
+#### Serve and Unload vs the live list
+
+Drive does not insert unloads and does not bump `version`. **Serve** and **Unload** both bind `CurrentRoutes` and upsert the vehicle. Neither rewrites `loc`. That matches the dynamic contract: the committed hop stays committed; only remaining (and trunk) may change.
+
+**Serve** can change remaining:
+
+- Overflow (client fill > trunk): prepend `{id: unload, leave_at: 0}` unless remaining already starts with unload.
+- Last client and trunk not full: remaining becomes `[unload]`.
+- Otherwise remaining is unchanged.
+
+`loc` stays the client. Serve **always upserts** (trunk changes). A newly inserted unload is **loc1**. If remaining actually changed, Serve **bumps `version`**. A rug Handle planned before that Serve then fails Apply with **`version_mismatch`**; retry Handle sees the list that already has unload as loc1. The extra is not spliced onto a plan that omitted the unload.
+
+**Unload** always upserts. It does not insert an unload stop (`loc` is already `unload` from Drive — batch-planned or Serve-inserted). The action:
+
+1. reads remaining from the **live list** (not from the Driving token — that remaining may already include an Apply splice from the drive to unload),
+2. sets **`cap ← vehicle_cap_max`**,
+3. leaves **`loc` = unload** and remaining as on the list,
+4. writes that token back.
+
+The coded version bump (`ver + 1` if remaining ≠ remaining) does not fire: both sides are the same list read. A capacity-only Unload therefore does **not** `version_mismatch` a waiting rug. Handle after Unload sees a full trunk and the same loc1.
+
+Planners stay valid for the committed hop; they do not promise the extra fits without a later Serve-inserted unload. Consistency is OCC + retry on the live list, not joint capacity planning.
 
 Scheduler: `StartRun` deposits `DynamicKick`; `DynamicPeriod` deposits timed `main.DynamicRequestEnabled` at `dynamic_enable_at` and `DisableToken` at `dynamic_disable_at` (defaults `0` / `horizon_seconds`). `scheduler.Disable` clears the enable token (priority beats Accept/Measure so the window is half-open at `disable_at`). `HorizonEndToken` / `CompleteHorizon` still follow `horizon_seconds` independently.
 
-Dynamic metrics (outcome mix, attempts, latency, freeze, fail reasons, vs-batch) are projected from OCEL into `metric/metric_dynamic_requests.csv` by `python -m metric.ocel_project`, then analyzed by `python -m metric.dynamic` / `metric.all` — never live in Streamlit.
+Dynamic metrics (outcome mix, attempts, latency, freeze, fail reasons, vs-batch) are projected from OCEL into `metric/metric_dynamic_requests.csv` by `python -m metric.ocel_project`, then analyzed by `python -m metric.dynamic` / `metric.all` — never live in Streamlit. `freeze_seconds` is Handle→Apply elapsed per request (planning wait), not mutex occupancy of the list.
 
 #### Why Handle and Apply are separate
 
 Planning and commit are different durations and different failure modes.
 
-1. **Planning takes sim time.** Insertion search is modeled as Handle’s delay. The list is frozen at fire time; the timed `RouteUpdateGroup` becomes ready only after `dynamic_handle_delay`. That marking — “plan exists, not yet committed” — is first-class.
-2. **Commit must be an attempt.** `handle` does not mutate routes; it emits a `RouteUpdateGroup` with optimistic `expected_version` and an `after_location` anchor. `apply` is a separate atomic transaction: all updates commit, or none do and every related request is retried. That is why Apply is “try to update,” not “write the plan.”
-3. **The live list is a mutex.** `CurrentRoutes` is a single untimed list token. Every transition that binds it (Drive, Serve, Unload, Park, StartRoute, Handle, Skip) must hold it. Splitting Handle from Apply freezes that mutex for the whole planning+commit window without freezing timed vehicle tokens that do not need the list.
+1. **Planning takes sim time.** Insertion search is modeled as the timed rug, not Handle’s `transition_delay`. Handle restores the list immediately so Drive is not stalled. The marking “plan exists, not yet committed” is the not-yet-ready `RouteUpdateGroup`.
+2. **Commit must be an attempt.** `handle` does not mutate routes; it emits a `RouteUpdateGroup` with optimistic `expected_version` and an `after_location` on remaining (never a rewrite of `loc`). `apply` is a separate atomic transaction on the **live** list: all updates commit, or none do and every related request is retried. That is why Apply is “try to update,” not “write the plan.”
+3. **The live list is shared, not frozen.** `CurrentRoutes` is a single untimed list token. Drive, Serve, Unload, Park, StartRoute, Handle, and Apply all bind it, so they interleave one-at-a-time. Skip and Accept do not bind it. Serve bumps version when it inserts unload into remaining. Unload upserts capacity but does not bump version. Drive does not bump version. Overlapping Applies retry on version.
 
-A one-transition “solve-and-write” would either (a) hide the list inside an invisible delay, so SSA cannot state a freeze invariant, or (b) leave the list live while the solver runs, so a new Drive could start on a snapshot the plan is already stale relative to. The two-stage page makes the freeze a place (`PendingCurrentRoutes`) and the commit a second transition.
+A one-transition “solve-and-write” would hide planning time inside an invisible delay. The two-stage page makes the wait a timed token without emptying `CurrentRoutes`.
 
 #### Concurrency model
 
@@ -365,33 +440,30 @@ A one-transition “solve-and-write” would either (a) hide the list inside an 
 
 | Place | Color / timing | Role |
 |-------|----------------|------|
-| `main.CurrentRoutes` | untimed `VEHICLE_ROUTES` (one list token) | Live plan. Empty list token `[[]]` is distinct from no token. |
-| `PendingCurrentRoutes` | untimed `VEHICLE_ROUTES` | Frozen snapshot while Apply is pending. |
+| `main.CurrentRoutes` | untimed `VEHICLE_ROUTES` (one list token) | Live plan. Empty list token `[[]]` is distinct from no token. Always restored by Handle. |
 | `RouteUpdateGroup` | **timed** record | Planned patch; not enabled for Apply until `dynamic_handle_delay` elapses. |
 | `InProgress` | timed `(CLIENT_REQUEST × attempt)` | Requests waiting to be handled or OCC-retried. |
 | `ApplyRejects` | timed `APPLY_REJECT` | Structured OCC fail reasons for OCEL projection. |
-| execute_route `Driving` / `Serving` / `Unloading` / `Waiting` / `Depot` | timed `VEHICLE_ROUTE` | Per-vehicle execution. Independent of the list token. |
+| execute_route `Driving` / `Serving` / `Unloading` / `Waiting` / `Depot` | timed `VEHICLE_ROUTE` | Per-vehicle execution. After Drive fires, `loc` is already the hop destination; Apply does not rewrite `loc`. |
 
-**Freeze invariant.** If `PendingCurrentRoutes` holds a snapshot, then `CurrentRoutes` has no live list (empty or absent) and `execute_route.Drive` is not enabled. SSA checks this on every reachable marking (`test/ssa/invariants.py`, `test/ssa/test_dynamic_race.py`).
+**Live-list invariant.** After Handle, `CurrentRoutes` is a live list (not empty/absent). Drive may be enabled while `RouteUpdateGroup` holds a not-yet-ready rug. No marking has empty `CurrentRoutes` together with a Waiting vehicle. SSA checks this on every reachable marking (`test/ssa/invariants.py`, `test/ssa/test_dynamic_race.py`).
 
-**What may run during freeze.**
+**What may run while a rug is in flight.**
 
-- **Blocked** (need the list token): `Drive`, `Serve`, `Unload`, `Park`, `StartRoute`, `DynamicRequestHandle`, `Skip`.
-- **Allowed:** timed waits already in flight (`WaitAtClient`, `WaitAtUnload`, `WaitAtDepot`), `Accept`, metric/scheduler transitions that do not bind `CurrentRoutes`.
+- **May bind the live list:** `Drive`, `Serve`, `Unload`, `Park`, `StartRoute`, `DynamicRequestHandle`, and (once the rug is ready) `ApplyRouteUpdate`.
+- **Always allowed:** timed waits already in flight (`WaitAtClient`, `WaitAtUnload`, `WaitAtDepot`), `Accept`, `Skip`, metric/scheduler transitions that do not bind `CurrentRoutes`.
 
-So a vehicle already on `Serving` can finish waiting; a vehicle on `Waiting` cannot start a new hop until Apply restores the list. Serve/Unload also bind `CurrentRoutes`, so they cannot upsert the live plan during freeze either — the snapshot Apply sees is the Handle-time list, not a list mutated by concurrent service.
+So a vehicle already on `Serving` can finish waiting; a vehicle on `Waiting` can start the next hop from live remaining (loc1) before Apply commits. Serve that inserts unload bumps version, so Apply may then `version_mismatch` and retry. Unload’s capacity upsert does not bump version.
 
-**Optimistic concurrency (OCC).** Each `VehicleRouteUpdate` carries `expected_version` from the Handle snapshot. Apply rejects the whole group if any vehicle is missing, any version differs, or any `after_location` anchor is gone. On reject, routes are unchanged and requests return to `InProgress`. On success, versions increment so a replay of the same group cannot apply twice.
+**Optimistic concurrency (OCC).** Each `VehicleRouteUpdate` carries `expected_version` from the Handle snapshot. Apply rejects the whole group if any vehicle is missing, any version differs, or any `after_location` anchor is gone (neither current `loc` `id`+`leave_at` nor a remaining `id`+`leave_at`). On reject, routes are unchanged and requests return to `InProgress`. On success, versions increment so a replay of the same group cannot apply twice. Because Drive already committed the hop into `loc` and popped remaining, Drive-to-loc1 before Apply is **current-anchor** success (Drive does not bump version). Drive-to-loc2 before Apply is **lost-anchor**.
 
-Under the current freeze, execute_route cannot bump `CurrentRoutes` versions while Pending is occupied — those writers are disabled. OCC is still the apply contract: it makes Apply an attempt, it is what SSA seeds in the stale-Pending world (`test_d2_ae3_stale_version_retries_and_leaves_routes_unchanged`), and it remains correct if a later writer is added inside the freeze window.
-
-**Formal core (enabling sketch).** Let \(M\) be a marking, \(C\) the `CurrentRoutes` list token, \(P\) the Pending snapshot, \(U\) a ready `RouteUpdateGroup` token, \(d\) an `InProgress` request with attempt \(a\), \(N =\) `dynamic_max_attempts`.
+**Formal core (enabling sketch).** Let \(M\) be a marking, \(C\) the `CurrentRoutes` list token, \(U\) a ready `RouteUpdateGroup` token, \(d\) an `InProgress` request with attempt \(a\), \(N =\) `dynamic_max_attempts`.
 
 - Accept enabled when `dynamic_enabled`, `DynamicRequestEnabled` is marked, a `ClientRequest` is present, and dedup passes — independent of \(C\).
-- Handle enabled when \(C\) is present, \(a \le N\), and `Map` is present. Firing removes \(C\). If `handle` returns updates: \(P \gets C\), timed \(U\) is deposited, \(C\) absent. Else \(C\) is restored and the request goes to `IgnoredUnableToHandle` (terminal).
-- Apply enabled when \(P\) and ready \(U\) are present (clock \(\ge\) token time). Success: \(C \gets \mathrm{apply}(P,U)\), \(P\) empty. Failure: \(C \gets P\), \(P\) empty, related requests to `InProgress` with \(a{+}1\).
-- Skip enabled when \(C\) is present and \(a > N\).
-- Invariant: \(P \neq \emptyset \implies C\) is not a live list \(\land\) Drive \(\notin\) enabled\((M)\).
+- Handle enabled when \(C\) is present, \(a \le N\), and `Map` is present. Firing restores \(C\) immediately. If `handle` returns updates: timed \(U\) is deposited. Else the request goes to `IgnoredUnableToHandle` (terminal).
+- Apply enabled when \(C\) and ready \(U\) are present (clock \(\ge\) token time). Success: \(C \gets \mathrm{apply}(C,U)\). Failure: \(C\) unchanged, related requests to `InProgress` with \(a{+}1\).
+- Skip enabled when \(a > N\) — independent of \(C\).
+- Invariant: after Handle, \(C\) is a live list; Drive may be in enabled\((M)\) while \(U\) is not yet ready.
 
 Glossary names for these places and the freeze live in `CONCEPTS.md`. Executable checks: `test/ssa/test_dynamic_race.py`, `test/test_mtdvrptw_current_routes.py`, `test/e2e/test_dynamic_accept_refill.py`, `test/e2e/test_dynamic_ignore_and_skip.py`.
 

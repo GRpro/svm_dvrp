@@ -58,13 +58,20 @@ def assert_cap_bounds(marking, cap_max: int) -> None:
             assert 0 <= vs["cap"] <= cap_max, vs
 
 
-def assert_freeze_drive_invariant(marking, enabled: list[str]) -> None:
-    """While Pending holds the snapshot, CurrentRoutes is empty and Drive is off."""
-    pending = tokens(marking, "dynamic_algorithm.PendingCurrentRoutes")
+def assert_live_list_drive_invariant(marking, enabled: list[str]) -> None:
+    """CurrentRoutes stays a live list; Drive may run while a rug is in flight.
+
+    Old freeze deadlock: empty/absent CurrentRoutes together with a Waiting
+    vehicle. A not-yet-ready RouteUpdateGroup must not empty the list.
+    """
     current = tokens(marking, "main.CurrentRoutes")
-    if pending:
-        assert current == [] or current == [[]], current
-        assert "execute_route.Drive" not in enabled
+    waiting = tokens(marking, "execute_route.Waiting")
+    live_list = bool(current) and current != [[]]
+    if waiting:
+        assert live_list, (current, waiting)
+    rugs = tokens(marking, "dynamic_algorithm.RouteUpdateGroup")
+    if rugs and not live_list:
+        raise AssertionError("rug in flight but CurrentRoutes is empty/absent")
 
 
 def sweep_quiet_invariants(analyzer: StateSpaceAnalyzer) -> None:
@@ -93,12 +100,12 @@ def sweep_drive_invariants(analyzer: StateSpaceAnalyzer, cap_max: int) -> None:
         assert_cap_bounds(mk, cap_max)
 
 
-def sweep_freeze_invariants(analyzer: StateSpaceAnalyzer, *, exclusive: bool = True) -> None:
-    """Freeze sweep; ``exclusive=False`` when a world seeds two execute places."""
+def sweep_live_list_invariants(analyzer: StateSpaceAnalyzer, *, exclusive: bool = True) -> None:
+    """Live-list sweep; ``exclusive=False`` when a world seeds two execute places."""
     for node_id, node in analyzer.RG.nodes(data=True):
         mk = node["marking"]
         enabled = analyzer.marking_to_enabled_transitions[node_id]
-        assert_freeze_drive_invariant(mk, enabled)
+        assert_live_list_drive_invariant(mk, enabled)
         if exclusive:
             assert_exclusive_execute_places(mk)
         assert_no_duplicate_vehicle_ids(mk)

@@ -32,7 +32,12 @@ def test_importing_run_streamlit_does_not_load_cpn_graph_component():
             sys.path.pop(0)
 
 
-def test_parse_visualizer_args_root_only():
+def test_streamlit_monitors_include_accept_and_start_disabled():
+    src = Path(__file__).resolve().parents[1] / "run_streamlit.py"
+    text = src.read_text(encoding="utf-8")
+    assert 'transition_name="dynamic_algorithm.Accept"' in text
+    assert text.count("default_enabled=True") == 0
+    assert text.count("default_enabled=False") >= 4
     repo_root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(repo_root))
     try:
