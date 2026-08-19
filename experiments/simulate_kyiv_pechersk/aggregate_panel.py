@@ -6,9 +6,13 @@ import csv
 import re
 from pathlib import Path
 
+from batch.defaults import SERVICE_SECONDS
+from common.datatype import VehicleRoute
+
 _HERE = Path(__file__).resolve().parent
 _ID_RE = re.compile(r'id="([^"]+)"')
 
+SKIP_YARDS = frozenset({"depot", "unload"})
 UNSERVED_OUTCOMES = ("planner_ignored", "leftover", "occ_abandoned")
 MIX_FIELDS = (
     "mix_served",
@@ -17,6 +21,17 @@ MIX_FIELDS = (
     "mix_planner_ignored",
     "mix_leftover",
     "mix_occ_abandoned",
+)
+STRATUM_FIELDS = (
+    "wait_a_s",
+    "wait_b_s",
+    "unserved_rate_a",
+    "unserved_rate_b",
+    "extras_n_a",
+    "extras_n_b",
+    "extras_served_a",
+    "extras_served_b",
+    "mix_plan_absorbed",
 )
 PANEL_FIELDS = (
     "n",
@@ -32,6 +47,7 @@ PANEL_FIELDS = (
     "f2_leftover",
     "f2_occ_abandoned",
     *MIX_FIELDS,
+    *STRATUM_FIELDS,
     "planned_km_m",
     "remainder_m",
 )
@@ -43,13 +59,15 @@ NOTEBOOK_REQUIRED = {
     "drive_distance_m",
     "unserved_rate",
     *MIX_FIELDS,
+    *STRATUM_FIELDS,
     "planned_km_m",
     "remainder_m",
 }
 PANEL_REBUILD = (
-    "  python experiments/simulate_kyiv_pechersk/build_tapes.py\n"
-    "  python experiments/simulate_kyiv_pechersk/run_ensemble.py"
+    "  python experiments/simulate_kyiv_pechersk/run_ensemble.py --archive-only"
 )
+DELTA_INT_FIELDS = ("wait_s", "wait_a_s", "wait_b_s", "drive_distance_m")
+DELTA_FLOAT_FIELDS = ("unserved_rate", "unserved_rate_a", "unserved_rate_b")
 
 
 def _require_csv(path: Path) -> list[dict[str, str]]:
@@ -68,7 +86,8 @@ def require_panel(path: Path) -> list[dict[str, str]]:
     missing = NOTEBOOK_REQUIRED - set(fieldnames)
     if missing:
         raise SystemExit(
-            f"stale panel.csv (missing {sorted(missing)}); rebuild with run_ensemble.py"
+            f"stale panel.csv (missing {sorted(missing)}); rebuild with "
+            "run_ensemble.py --archive-only"
         )
     return rows
 
@@ -82,7 +101,14 @@ def first_accepts(
     Measure only emits ClientRequest on sensor ticks (0, 86400, …). A same-id
     1100 L fill does not create a request at ``time_s``.
     """
-    out: list[dict[str, str]] = []
+    return [row for row in _tape_accepts(rows, tape_events) if row is not None]
+
+
+def _tape_accepts(
+    rows: list[dict[str, str]],
+    tape_events: list[dict[str, str]],
+) -> list[dict[str, str] | None]:
+    out: list[dict[str, str] | None] = []
     used: set[int] = set()
     for event in tape_events:
         client_id = event["id"]
@@ -100,7 +126,7 @@ def first_accepts(
                 hit, hit_i, hit_time = row, index, request_time
         if hit is not None:
             used.add(hit_i)
-            out.append(hit)
+        out.append(hit)
     return out
 
 
@@ -154,6 +180,52 @@ def planned_week_metres(
     )
 
 
+def load_planned_leave_ats(batch_routes: Path | None = None) -> dict[str, tuple[int, ...]]:
+    """Client-stop leave_at times from the merged batch tour (depot/unload omitted)."""
+    path = batch_routes if batch_routes is not None else _HERE / "model" / "result_batch_routes.txt"
+    line = path.read_text(encoding="utf-8").splitlines()[0]
+    route = VehicleRoute.from_cpn_ms(line)
+    by_id: dict[str, list[int]] = {}
+    for loc in (route.loc(), *route.future_locs()):
+        if loc.id in SKIP_YARDS:
+            continue
+        by_id.setdefault(loc.id, []).append(int(loc.leave_at))
+    return {key: tuple(sorted(times)) for key, times in by_id.items()}
+
+
+def next_planned_leave_at(
+    client_id: str,
+    fill_at: int,
+    planned_leave_ats: dict[str, tuple[int, ...]],
+) -> int | None:
+    if client_id in SKIP_YARDS:
+        return None
+    for leave_at in planned_leave_ats.get(client_id, ()):
+        if leave_at > fill_at:
+            return leave_at
+    return None
+
+
+def extra_stratum(
+    client_id: str,
+    fill_at: int,
+    planned_leave_ats: dict[str, tuple[int, ...]],
+) -> str:
+    return "a" if next_planned_leave_at(client_id, fill_at, planned_leave_ats) is not None else "b"
+
+
+def is_plan_absorbed(
+    *,
+    stratum: str,
+    served_time: int | None,
+    next_leave: int | None,
+    service_s: int = SERVICE_SECONDS,
+) -> bool:
+    if stratum != "a" or served_time is None or next_leave is None:
+        return False
+    return next_leave - service_s <= served_time <= next_leave
+
+
 def extra_waits(
     served: list[dict[str, str]],
     accepts: list[dict[str, str]],
@@ -190,15 +262,92 @@ def extra_waits(
     return waits
 
 
+def _mean_wait(waits: list[int]) -> int | str:
+    if not waits:
+        return ""
+    return int(round(sum(waits) / len(waits)))
+
+
+def extra_records(
+    served: list[dict[str, str]],
+    dynamic: list[dict[str, str]],
+    tape_events: list[dict[str, str]],
+    planned_leave_ats: dict[str, tuple[int, ...]],
+    *,
+    service_s: int = SERVICE_SECONDS,
+) -> list[dict]:
+    remaining = [
+        (index, int(row["served_time"]))
+        for index, row in enumerate(served)
+        if str(row.get("served_time", "")).strip() != ""
+    ]
+    remaining.sort(key=lambda item: item[1])
+    claimed: set[int] = set()
+    records: list[dict] = []
+    for event, accept in zip(tape_events, _tape_accepts(dynamic, tape_events), strict=True):
+        fill_at = int(event["time_s"])
+        client_id = event["id"]
+        next_leave = next_planned_leave_at(client_id, fill_at, planned_leave_ats)
+        stratum = "a" if next_leave is not None else "b"
+        wait: int | None = None
+        served_time: int | None = None
+        if accept is None:
+            mix = "no_request"
+        else:
+            outcome = accept.get("outcome", "")
+            if outcome != "inserted":
+                mix = outcome if outcome in UNSERVED_OUTCOMES else outcome
+            else:
+                request_time = int(accept.get("request_time") or 0)
+                hit = next(
+                    (
+                        (index, time)
+                        for index, time in remaining
+                        if index not in claimed
+                        and served[index].get("client_id") == client_id
+                        and time >= request_time
+                    ),
+                    None,
+                )
+                if hit is None:
+                    mix = "inserted_without_serve"
+                else:
+                    index, served_time = hit
+                    claimed.add(index)
+                    wait = served_time - request_time
+                    mix = "served"
+        records.append(
+            {
+                "stratum": stratum,
+                "wait": wait,
+                "mix": mix,
+                "plan_absorbed": is_plan_absorbed(
+                    stratum=stratum,
+                    served_time=served_time,
+                    next_leave=next_leave,
+                    service_s=service_s,
+                ),
+            }
+        )
+    return records
+
+
 def cell_metrics(
     metric_dir: Path,
     *,
     tape_events: list[dict[str, str]],
     planned_km_m: int | None = None,
+    planned_leave_ats: dict[str, tuple[int, ...]] | None = None,
+    service_s: int = SERVICE_SECONDS,
 ) -> dict[str, float | int | str]:
     served = _require_csv(metric_dir / "metric_client_served.csv")
     dynamic = _require_csv(metric_dir / "metric_dynamic_requests.csv")
     n = len(tape_events)
+    if planned_leave_ats is None:
+        planned_leave_ats = load_planned_leave_ats()
+    records = extra_records(
+        served, dynamic, tape_events, planned_leave_ats, service_s=service_s
+    )
     accepts = first_accepts(dynamic, tape_events)
     waits = extra_waits(served, accepts)
     extras_served = len(waits)
@@ -218,8 +367,14 @@ def cell_metrics(
         + counts["leftover"]
         + counts["occ_abandoned"]
     )
+    waits_a = [int(rec["wait"]) for rec in records if rec["stratum"] == "a" and rec["wait"] is not None]
+    waits_b = [int(rec["wait"]) for rec in records if rec["stratum"] == "b" and rec["wait"] is not None]
+    n_a = sum(1 for rec in records if rec["stratum"] == "a")
+    n_b = sum(1 for rec in records if rec["stratum"] == "b")
+    served_a = len(waits_a)
+    served_b = len(waits_b)
     return {
-        "wait_s": int(round(sum(waits) / len(waits))) if waits else "",
+        "wait_s": _mean_wait(waits),
         "drive_distance_m": drive_m,
         "unserved_rate": (unserved / n) if n else 1.0,
         "extras_served": extras_served,
@@ -234,6 +389,15 @@ def cell_metrics(
         "mix_planner_ignored": counts["planner_ignored"],
         "mix_leftover": counts["leftover"],
         "mix_occ_abandoned": counts["occ_abandoned"],
+        "wait_a_s": _mean_wait(waits_a),
+        "wait_b_s": _mean_wait(waits_b),
+        "unserved_rate_a": (1 - served_a / n_a) if n_a else "",
+        "unserved_rate_b": (1 - served_b / n_b) if n_b else "",
+        "extras_n_a": n_a,
+        "extras_n_b": n_b,
+        "extras_served_a": served_a,
+        "extras_served_b": served_b,
+        "mix_plan_absorbed": sum(1 for rec in records if rec["plan_absorbed"]),
         "planned_km_m": planned_km_m,
         "remainder_m": drive_m - planned_km_m,
     }
@@ -254,8 +418,21 @@ def summarize(cells: list[dict]) -> list[dict]:
     for (n, policy), rows in sorted(groups.items()):
         wait_missing = any(_missing_number(row.get("wait_s")) for row in rows)
         waits = [int(float(row["wait_s"])) for row in rows if not _missing_number(row.get("wait_s"))]
+
         def _avg(field: str) -> float:
             return sum(float(row[field]) for row in rows) / len(rows)
+
+        def _blank_mean(field: str, *, as_int: bool) -> float | int | str:
+            missing = any(_missing_number(row.get(field)) for row in rows)
+            vals = [
+                float(row[field])
+                for row in rows
+                if not _missing_number(row.get(field))
+            ]
+            if missing or not vals:
+                return ""
+            mean = sum(vals) / len(vals)
+            return int(round(mean)) if as_int else mean
 
         planned_vals = [
             int(float(row["planned_km_m"]))
@@ -273,6 +450,11 @@ def summarize(cells: list[dict]) -> list[dict]:
                 mix[field] = _avg(field)
             else:
                 mix[field] = 0
+        mix_plan = (
+            _avg("mix_plan_absorbed")
+            if all(not _missing_number(row.get("mix_plan_absorbed")) for row in rows)
+            else 0
+        )
         out.append(
             {
                 "n": n,
@@ -288,6 +470,23 @@ def summarize(cells: list[dict]) -> list[dict]:
                 "extras_served": sum(int(row["extras_served"]) for row in rows) / len(rows),
                 "extras_n": int(rows[0]["extras_n"]) if rows else 0,
                 **mix,
+                "wait_a_s": _blank_mean("wait_a_s", as_int=True),
+                "wait_b_s": _blank_mean("wait_b_s", as_int=True),
+                "unserved_rate_a": _blank_mean("unserved_rate_a", as_int=False),
+                "unserved_rate_b": _blank_mean("unserved_rate_b", as_int=False),
+                "extras_n_a": _avg("extras_n_a")
+                if all(not _missing_number(row.get("extras_n_a")) for row in rows)
+                else "",
+                "extras_n_b": _avg("extras_n_b")
+                if all(not _missing_number(row.get("extras_n_b")) for row in rows)
+                else "",
+                "extras_served_a": _avg("extras_served_a")
+                if all(not _missing_number(row.get("extras_served_a")) for row in rows)
+                else "",
+                "extras_served_b": _avg("extras_served_b")
+                if all(not _missing_number(row.get("extras_served_b")) for row in rows)
+                else "",
+                "mix_plan_absorbed": mix_plan,
                 "planned_km_m": planned_vals[0] if planned_vals else "",
                 "remainder_m": int(round(sum(remainder_vals) / len(remainder_vals)))
                 if remainder_vals
@@ -314,7 +513,7 @@ def paired_deltas(cells: list[dict], include_mean: bool = False) -> list[dict]:
             left, right = nxt.get(field, ""), cheap.get(field, "")
             if _missing_number(left) or _missing_number(right):
                 return ""
-            if field == "unserved_rate":
+            if field in DELTA_FLOAT_FIELDS:
                 return float(left) - float(right)
             return int(float(left)) - int(float(right))
 
@@ -323,9 +522,7 @@ def paired_deltas(cells: list[dict], include_mean: bool = False) -> list[dict]:
                 "n": n,
                 "rep": rep,
                 "policy": "next_stop_minus_cheapest_detour",
-                "wait_s": _sub("wait_s"),
-                "drive_distance_m": _sub("drive_distance_m"),
-                "unserved_rate": _sub("unserved_rate"),
+                **{field: _sub(field) for field in (*DELTA_INT_FIELDS, *DELTA_FLOAT_FIELDS)},
             }
         )
     if include_mean and deltas:
@@ -341,18 +538,35 @@ def paired_deltas(cells: list[dict], include_mean: bool = False) -> list[dict]:
             ]
             uns = [float(row["unserved_rate"]) for row in group]
             wait_missing = any(_missing_number(row["wait_s"]) for row in group)
-            deltas.append(
-                {
-                    "n": n,
-                    "rep": "mean",
-                    "policy": "next_stop_minus_cheapest_detour",
-                    "wait_s": ""
-                    if wait_missing or not waits
-                    else int(round(sum(waits) / len(waits))),
-                    "drive_distance_m": int(round(sum(kms) / len(kms))) if kms else "",
-                    "unserved_rate": sum(uns) / len(uns) if uns else "",
-                }
-            )
+            mean_row = {
+                "n": n,
+                "rep": "mean",
+                "policy": "next_stop_minus_cheapest_detour",
+                "wait_s": ""
+                if wait_missing or not waits
+                else int(round(sum(waits) / len(waits))),
+                "drive_distance_m": int(round(sum(kms) / len(kms))) if kms else "",
+                "unserved_rate": sum(uns) / len(uns) if uns else "",
+            }
+            for field in ("wait_a_s", "wait_b_s"):
+                missing = any(_missing_number(row.get(field)) for row in group)
+                vals = [
+                    int(float(row[field]))
+                    for row in group
+                    if not _missing_number(row.get(field))
+                ]
+                mean_row[field] = (
+                    "" if missing or not vals else int(round(sum(vals) / len(vals)))
+                )
+            for field in ("unserved_rate_a", "unserved_rate_b"):
+                missing = any(_missing_number(row.get(field)) for row in group)
+                vals = [
+                    float(row[field])
+                    for row in group
+                    if not _missing_number(row.get(field))
+                ]
+                mean_row[field] = "" if missing or not vals else sum(vals) / len(vals)
+            deltas.append(mean_row)
     return deltas
 
 

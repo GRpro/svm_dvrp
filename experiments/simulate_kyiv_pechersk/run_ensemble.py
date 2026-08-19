@@ -16,6 +16,7 @@ if str(_REPO) not in sys.path:
 
 from experiments.simulate_kyiv_pechersk.aggregate_panel import (
     cell_metrics,
+    load_planned_leave_ats,
     paired_deltas,
     planned_week_metres,
     summarize,
@@ -123,6 +124,7 @@ def collect_panel(results: Path) -> list[dict]:
     rows: list[dict] = []
     missing: list[str] = []
     planned = planned_week_metres()
+    leave_ats = load_planned_leave_ats()
     for n in LOADS:
         for rep in range(REPS):
             tape = load_tape(tape_path(_HERE, n, rep))
@@ -131,7 +133,12 @@ def collect_panel(results: Path) -> list[dict]:
                 if not metric.is_dir():
                     missing.append(f"n_{n}/r{rep}/{policy}")
                     continue
-                row = cell_metrics(metric, tape_events=tape, planned_km_m=planned)
+                row = cell_metrics(
+                    metric,
+                    tape_events=tape,
+                    planned_km_m=planned,
+                    planned_leave_ats=leave_ats,
+                )
                 row.update({"n": n, "rep": rep, "policy": policy})
                 rows.append(row)
     if missing:

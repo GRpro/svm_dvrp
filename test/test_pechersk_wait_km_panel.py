@@ -13,6 +13,10 @@ if str(PROJECT_ROOT) not in sys.path:
 from experiments.simulate_kyiv_pechersk.aggregate_panel import (
     PANEL_FIELDS,
     cell_metrics,
+    extra_stratum,
+    is_plan_absorbed,
+    load_planned_leave_ats,
+    next_planned_leave_at,
     paired_deltas,
     planned_week_metres,
     require_panel,
@@ -352,9 +356,9 @@ def test_require_panel_stale_missing_mix(tmp_path):
 
 
 def test_require_panel_missing_raises_rebuild(tmp_path):
-    with pytest.raises(SystemExit, match="build_tapes.py") as exc:
+    with pytest.raises(SystemExit, match="archive-only") as exc:
         require_panel(tmp_path / "panel.csv")
-    assert "run_ensemble.py" in str(exc.value)
+    assert "build_tapes.py" not in str(exc.value)
 
 
 def test_require_panel_stale_overflow_columns(tmp_path):
@@ -424,3 +428,198 @@ def test_skip_sim_does_not_rematerialize(tmp_path, monkeypatch):
             ]
         )
     assert called == []
+
+
+_PLANNED = {
+    "yard": (1000, 5000, 9000),
+    "other": (2000,),
+}
+
+
+def test_load_planned_leave_ats_skips_depot_unload(tmp_path):
+    path = tmp_path / "result_batch_routes.txt"
+    path.write_text(
+        '1`({id="v1",cap=0,dist_trvl=0,loc={id="depot",leave_at=0}},'
+        '[{id="yard",leave_at=1000},{id="unload",leave_at=2000},'
+        '{id="yard",leave_at=5000},{id="depot",leave_at=86400}],0)@0\n',
+        encoding="utf-8",
+    )
+    planned = load_planned_leave_ats(path)
+    assert planned["yard"] == (1000, 5000)
+    assert "depot" not in planned
+    assert "unload" not in planned
+    assert extra_stratum("yard", 500, _PLANNED) == "a"
+    assert next_planned_leave_at("yard", 500, _PLANNED) == 1000
+
+
+def test_stratum_next_leave_not_first_of_week():
+    assert next_planned_leave_at("yard", 1500, _PLANNED) == 5000
+    assert extra_stratum("yard", 1500, _PLANNED) == "a"
+
+
+def test_stratum_b_after_last_leave_at():
+    assert extra_stratum("yard", 9001, _PLANNED) == "b"
+    assert next_planned_leave_at("yard", 9001, _PLANNED) is None
+
+
+def test_stratum_b_fill_equal_last_leave_at():
+    assert extra_stratum("yard", 9000, _PLANNED) == "b"
+
+
+def test_stratum_ignores_depot_unload():
+    planned = {"depot": (8000,), "unload": (7000,), "yard": (1000,)}
+    assert extra_stratum("depot", 100, planned) == "b"
+    assert extra_stratum("unload", 100, planned) == "b"
+    assert extra_stratum("yard", 100, planned) == "a"
+
+
+def test_plan_absorbed_in_planned_window():
+    assert is_plan_absorbed(stratum="a", served_time=920, next_leave=1000, service_s=180)
+    assert not is_plan_absorbed(stratum="a", served_time=100, next_leave=1000, service_s=180)
+    assert not is_plan_absorbed(stratum="b", served_time=920, next_leave=None, service_s=180)
+
+
+def test_cell_metrics_splits_a_b_and_plan_absorbed(tmp_path):
+    metric = tmp_path / "metric"
+    tape = [
+        {"id": "yard", "time_s": "100"},
+        {"id": "yard", "time_s": "12000"},
+    ]
+    _write_family(
+        metric,
+        served=[
+            {"client_id": "yard", "served_time": "920"},
+            {"client_id": "yard", "served_time": "13000"},
+        ],
+        dynamic=[
+            {"client_id": "yard", "request_time": "100", "outcome": "inserted"},
+            {"client_id": "yard", "request_time": "12000", "outcome": "inserted"},
+        ],
+        drives=[{"drive_distance": "1500"}],
+    )
+    row = cell_metrics(
+        metric,
+        tape_events=tape,
+        planned_km_m=1000,
+        planned_leave_ats=_PLANNED,
+        service_s=180,
+    )
+    assert row["extras_n_a"] == 1
+    assert row["extras_n_b"] == 1
+    assert row["extras_served_a"] == 1
+    assert row["extras_served_b"] == 1
+    assert row["wait_a_s"] == 820
+    assert row["wait_b_s"] == 1000
+    assert row["mix_plan_absorbed"] == 1
+    assert row["unserved_rate_a"] == pytest.approx(0.0)
+    assert row["unserved_rate_b"] == pytest.approx(0.0)
+    assert row["drive_distance_m"] == 1500
+    assert row["wait_s"] == 910
+
+
+def test_cell_metrics_empty_stratum_blanks_wait(tmp_path):
+    metric = tmp_path / "metric"
+    tape = [{"id": "yard", "time_s": "100"}]
+    _write_family(
+        metric,
+        served=[{"client_id": "yard", "served_time": "920"}],
+        dynamic=[{"client_id": "yard", "request_time": "100", "outcome": "inserted"}],
+        drives=[{"drive_distance": "10"}],
+    )
+    row = cell_metrics(
+        metric,
+        tape_events=tape,
+        planned_km_m=10,
+        planned_leave_ats=_PLANNED,
+        service_s=180,
+    )
+    assert row["extras_n_a"] == 1
+    assert row["extras_n_b"] == 0
+    assert row["wait_a_s"] == 820
+    assert row["wait_b_s"] == ""
+    assert row["unserved_rate_b"] == ""
+    assert row["unserved_rate_a"] == pytest.approx(0.0)
+    assert row["mix_plan_absorbed"] == 1
+    assert row["drive_distance_m"] == 10
+
+
+def test_summarize_blanks_wait_a_if_any_rep_blank():
+    cells = [
+        {
+            "n": 10,
+            "rep": 0,
+            "policy": "cheapest_detour",
+            "wait_s": 10,
+            "wait_a_s": 10,
+            "wait_b_s": "",
+            "drive_distance_m": 100,
+            "unserved_rate": 0.2,
+            "unserved_rate_a": 0.0,
+            "unserved_rate_b": "",
+            "extras_served": 8,
+            "extras_n": 10,
+            "extras_served_a": 8,
+            "extras_n_a": 8,
+            "extras_served_b": 0,
+            "extras_n_b": 2,
+            "mix_plan_absorbed": 3,
+        },
+        {
+            "n": 10,
+            "rep": 1,
+            "policy": "cheapest_detour",
+            "wait_s": 30,
+            "wait_a_s": "",
+            "wait_b_s": 30,
+            "drive_distance_m": 300,
+            "unserved_rate": 0.4,
+            "unserved_rate_a": "",
+            "unserved_rate_b": 0.5,
+            "extras_served": 6,
+            "extras_n": 10,
+            "extras_served_a": 0,
+            "extras_n_a": 0,
+            "extras_served_b": 6,
+            "extras_n_b": 10,
+            "mix_plan_absorbed": 0,
+        },
+    ]
+    cheap = summarize(cells)[0]
+    assert cheap["wait_a_s"] == ""
+    assert cheap["drive_distance_m"] == 200
+    assert cheap["mix_plan_absorbed"] == pytest.approx(1.5)
+
+
+def test_paired_deltas_stratum_wait_and_week_km_only():
+    cells = [
+        {
+            "n": 10,
+            "rep": 0,
+            "policy": "cheapest_detour",
+            "wait_s": 10,
+            "wait_a_s": 100,
+            "wait_b_s": 5,
+            "drive_distance_m": 100,
+            "unserved_rate": 0.2,
+            "unserved_rate_a": 0.1,
+            "unserved_rate_b": 0.4,
+        },
+        {
+            "n": 10,
+            "rep": 0,
+            "policy": "next_stop",
+            "wait_s": 4,
+            "wait_a_s": 20,
+            "wait_b_s": 8,
+            "drive_distance_m": 200,
+            "unserved_rate": 0.1,
+            "unserved_rate_a": 0.0,
+            "unserved_rate_b": 0.2,
+        },
+    ]
+    deltas = paired_deltas(cells)
+    assert deltas[0]["wait_a_s"] == -80
+    assert deltas[0]["wait_b_s"] == 3
+    assert deltas[0]["unserved_rate_a"] == pytest.approx(-0.1)
+    assert deltas[0]["drive_distance_m"] == 100
+    assert "wait_extra_km" not in deltas[0]

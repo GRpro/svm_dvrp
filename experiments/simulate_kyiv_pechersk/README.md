@@ -2,9 +2,9 @@
 
 One-vehicle Pechersk СФ week (106 weekly yards) plus a wait-vs-km ensemble.
 
-**Question:** When same-type СФ extras arrive at random times on existing Pechersk yards (*n* = 10, 30, 50), does next-stop lower mean wait among served extras and cheapest-detour lower total kilometres, or does one policy dominate both?
+**Question:** When planned yards overproduce at random week times (*n* = 10, 30, 50), do next-stop and cheapest-detour still trade wait against distance once extras with a remaining booked empty are separated from extras that need a new hop?
 
-**Statement:** Next-stop and cheapest-detour are expected to trade wait against distance. Unserved rate is reported with both. There is no single winner.
+**Statement:** Still-booked extras (a planned empty of that yard is still ahead) and after-last-empty extras are different jobs. Wait and unserved are plotted as two rows. Week kilometres stay one pair (not extra-only per stratum). Unserved is reported with both. There is no single winner.
 
 Policies: `cheapest_detour` (`DefaultDynamicAlgorithm`) and `next_stop` (`NextStopDynamicAlgorithm`). Five shared tapes per *n* (seed `0`). Each extra is a 1100 L fill on an existing СФ id at a uniform clock second in `[0, 604800)`. The map is Euclidean at 50 km/h (no Google Maps key). Night windows are 22:00–08:00. Sensors fire at midnight ticks (`0`, `86400`, …), not at the fill timestamp.
 
@@ -32,7 +32,9 @@ jupyter notebook experiments/simulate_kyiv_pechersk/notebooks/thesis_figures.ipy
 
 The notebook writes `figures/means.png`, `mix.png`, `remainder.png`, and `per_rep.png`.
 
-Wait is `served_time − request_time` only when the first post-fill dynamic request is `outcome==inserted` and a later Serve of that yard is claimed. `done=True` is not required. Unserved is `1 − extras_served / n`. Remainder km is total drive minus the shared planned week (sum of `metric/metric_drive_routes.csv`).
+Wait is `served_time − request_time` only when the first post-fill dynamic request is `outcome==inserted` and a later Serve of that yard is claimed. `done=True` is not required. Unserved is `1 − extras_served / n`. Stratum A (still-booked) vs B (after last planned empty) uses fill time vs the next batch-tour `leave_at` of that id. A Serve in the planned service window of that stop is **plan-absorbed**. Remainder km is total drive minus the shared planned week (sum of `metric/metric_drive_routes.csv`); it is not split by stratum.
+
+If `panel.csv` is missing new stratum columns, rebuild with `--archive-only` (do not redraw tapes).
 
 ## Repeat the 30 week-sims
 
