@@ -18,12 +18,25 @@ if str(_REPO) not in sys.path:
 from experiments.simulate_kyiv_pechersk.config import HORIZON_SECONDS
 
 EXTRA_LITRES = 1100
-LOADS = (10, 30, 50)
+LOADS = (10, 20, 30, 40, 50)
 REPS = 5
 TAPE_SEED = 0
 TAPE_FIELDS = ("id", "lat", "lon", "cap", "time_s")
 _CLIENT_TOKEN = re.compile(r'1`"([^"]+)"@0')
 _SKIP_LOCS = {"depot", "unload"}
+
+
+def parse_loads(raw: str | None) -> tuple[int, ...]:
+    """Parse ``10,20``-style load lists; blank → full ``LOADS``."""
+    if raw is None or not str(raw).strip():
+        return LOADS
+    loads = tuple(int(part.strip()) for part in str(raw).split(",") if part.strip())
+    if not loads:
+        raise ValueError("loads list is empty")
+    unknown = [n for n in loads if n not in LOADS]
+    if unknown:
+        raise ValueError(f"unknown load(s) {unknown}; allowed {list(LOADS)}")
+    return loads
 
 
 def load_yards(baseline: Path) -> list[dict[str, float | str]]:
@@ -93,11 +106,13 @@ def write_all_tapes(
     baseline: Path,
     root: Path | None = None,
     seed: int = TAPE_SEED,
+    loads: tuple[int, ...] | None = None,
 ) -> list[Path]:
     dest_root = root or _HERE
     yards = load_yards(baseline)
+    chosen = loads if loads is not None else LOADS
     written: list[Path] = []
-    for n in LOADS:
+    for n in chosen:
         for rep in range(REPS):
             path = tape_path(dest_root, n, rep)
             write_tape(yards, path, n, rep, seed)
@@ -110,9 +125,16 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--baseline", default=str(_HERE))
     parser.add_argument("--root", default=str(_HERE))
     parser.add_argument("--seed", type=int, default=TAPE_SEED)
+    parser.add_argument(
+        "--loads",
+        default=None,
+        help=f"Comma-separated loads to write (default: all {list(LOADS)}). "
+        "Example: --loads 20,40 writes only those folders.",
+    )
     args = parser.parse_args(argv)
-    paths = write_all_tapes(Path(args.baseline), Path(args.root), args.seed)
-    print(f"Wrote {len(paths)} tapes under {args.root}/tapes")
+    loads = parse_loads(args.loads)
+    paths = write_all_tapes(Path(args.baseline), Path(args.root), args.seed, loads=loads)
+    print(f"Wrote {len(paths)} tapes under {args.root}/tapes (loads={list(loads)})")
 
 
 if __name__ == "__main__":

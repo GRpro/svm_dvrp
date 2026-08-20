@@ -2,7 +2,7 @@
 
 One-vehicle Pechersk СФ week (106 weekly yards) plus a wait-vs-km ensemble.
 
-**Question:** When planned yards overproduce at random week times (*n* = 10, 30, 50), do next-stop and cheapest-detour still trade wait against distance once extras with a remaining booked empty are separated from extras that need a new hop?
+**Question:** When planned yards overproduce at random week times (*n* = 10, 20, 30, 40, 50), do next-stop and cheapest-detour still trade wait against distance once extras with a remaining booked empty are separated from extras that need a new hop?
 
 **Statement:** Still-booked extras (a planned empty of that yard is still ahead) and after-last-empty extras are different jobs. Wait and unserved are plotted as two rows. Week kilometres stay one pair (not extra-only per stratum). Unserved is reported with both. There is no single winner.
 
@@ -17,7 +17,7 @@ Run every command from the **repository root**. Install once using the repositor
 | `experiments/containers.csv` | Kyiv open-data dump (see `experiments/README.md`) |
 | This folder’s batch week (`clients.txt`, `locations.csv`, `route_states.csv`, `model/result_batch_routes.txt`, `metric/metric_drive_routes.csv`, …) | Planned night week |
 | `tapes/n_{n}/rep_{r}.csv` | Shared extras for both policies |
-| `panel.csv`, `panel_means.csv`, `panel_deltas.csv` | Notebook input (30 cells: 3 loads × 5 tapes × 2 policies) |
+| `panel.csv`, `panel_means.csv`, `panel_deltas.csv` | Notebook input (50 cells: 5 loads × 5 tapes × 2 policies) |
 | `notebooks/thesis_figures.ipynb` | Charts from `panel.csv` |
 
 Not in git (regenerated locally): `cells/`, `results/`, `*.jsonocel`, `figures/*.png`.
@@ -36,7 +36,7 @@ Wait is `served_time − request_time` only when the first post-fill dynamic req
 
 If `panel.csv` is missing new stratum columns, rebuild with `--archive-only` (do not redraw tapes).
 
-## Repeat the 30 week-sims
+## Repeat the week-sims
 
 Uses the committed batch week and `tapes/`. Writes `cells/` and `results/` locally, then overwrites `panel.csv`:
 
@@ -44,18 +44,26 @@ Uses the committed batch week and `tapes/`. Writes `cells/` and `results/` local
 python experiments/simulate_kyiv_pechersk/run_ensemble.py
 ```
 
-That is 30 CPN weeks (`run_sim_ocel.py --root <cell> --seed 0`, then `python -m metric.ocel_project --root <cell>`). Each week is long and memory-heavy; the runner prints a line before every cell.
+That is 50 CPN weeks for the full load grid (`run_sim_ocel.py --root <cell> --seed 0`, then `python -m metric.ocel_project --root <cell>`). Each week is long and memory-heavy; the runner prints a line before every cell.
 
 Other flags:
 
 ```bash
 python experiments/simulate_kyiv_pechersk/run_ensemble.py --dry-run
 python experiments/simulate_kyiv_pechersk/run_ensemble.py --archive-only
+python experiments/simulate_kyiv_pechersk/run_ensemble.py --loads 20,40
+python experiments/simulate_kyiv_pechersk/run_ensemble.py --loads 20,40 --skip-existing
 ```
 
-`--dry-run` rematerializes cells and writes policy configs without simulating. `--archive-only` rescores an existing local `results/` against the committed tapes; it exits if `tapes/` is missing (it will not draw a new tape).
+`--dry-run` rematerializes cells and writes policy configs without simulating. `--archive-only` rescores an existing local `results/` against the committed tapes; it exits if `tapes/` is missing (it will not draw a new tape). `--loads 20,40` limits rematerialize/simulate/score to those *n* values and merges new rows into the existing `panel.csv`. `--skip-existing` skips pairs that already have archived metrics.
 
-Do not rerun `build_tapes.py` unless you intend a new sample. The committed tapes (seed `0`) are what the published panel used. `run_ensemble.py` only draws tapes if `tapes/` is absent.
+Do not rerun `build_tapes.py` without `--loads` unless you intend to rewrite every load folder. The committed tapes (seed `0`) are what the published panel used. Per-load RNG keeps *n* = 10/30/50 identical when you only add *n* = 20/40:
+
+```bash
+python experiments/simulate_kyiv_pechersk/build_tapes.py --loads 20,40
+```
+
+`run_ensemble.py` only draws tapes if the first requested load’s `rep_0` tape is absent.
 
 ## Rebuild the batch week from `containers.csv`
 

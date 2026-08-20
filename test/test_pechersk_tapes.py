@@ -15,6 +15,8 @@ from experiments.simulate_kyiv_pechersk.build_tapes import (
     HORIZON_SECONDS,
     LOADS,
     draw_tape,
+    parse_loads,
+    write_all_tapes,
     write_tape,
 )
 from experiments.simulate_kyiv_pechersk.materialize import materialize_extras
@@ -55,7 +57,43 @@ def test_write_tape_roundtrip(tmp_path):
     rows = write_tape(_YARDS, dest, n=10, rep=0, seed=0)
     loaded = list(csv.DictReader(dest.open(encoding="utf-8")))
     assert [row["id"] for row in loaded] == [row["id"] for row in rows]
-    assert LOADS == (10, 30, 50)
+    assert LOADS == (10, 20, 30, 40, 50)
+
+
+def test_parse_loads_subset_and_rejects_unknown():
+    assert parse_loads(None) == LOADS
+    assert parse_loads("20,40") == (20, 40)
+    with pytest.raises(ValueError, match="unknown"):
+        parse_loads("15")
+
+
+def test_write_all_tapes_respects_loads_subset(tmp_path):
+    baseline = tmp_path / "batch"
+    (baseline / "model").mkdir(parents=True)
+    clients = "\n".join(f'1`"yard {i}"@0' for i in range(60)) + "\n"
+    (baseline / "clients.txt").write_text(clients, encoding="utf-8")
+    with (baseline / "locations.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=["name", "lat", "lon"])
+        writer.writeheader()
+        writer.writerow({"name": "depot", "lat": "50.5", "lon": "30.4"})
+        for i in range(60):
+            writer.writerow(
+                {
+                    "name": f"yard {i}",
+                    "lat": f"{50.4 + i * 0.001:.7f}",
+                    "lon": f"{30.5 + i * 0.001:.7f}",
+                }
+            )
+    root = tmp_path / "exp"
+    old = root / "tapes" / "n_10" / "rep_0.csv"
+    old.parent.mkdir(parents=True)
+    old.write_text("id,lat,lon,cap,time_s\nold,0,0,1100,1\n", encoding="utf-8")
+    written = write_all_tapes(baseline, root, seed=0, loads=(20, 40))
+    assert len(written) == 10
+    assert "old" in old.read_text(encoding="utf-8")
+    assert (root / "tapes" / "n_20" / "rep_0.csv").is_file()
+    assert (root / "tapes" / "n_40" / "rep_0.csv").is_file()
+    assert not (root / "tapes" / "n_30").exists()
 
 
 def _mini_baseline(tmp_path: Path) -> Path:

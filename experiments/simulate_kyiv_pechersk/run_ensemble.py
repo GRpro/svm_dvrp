@@ -26,6 +26,7 @@ from experiments.simulate_kyiv_pechersk.build_tapes import (
     LOADS,
     REPS,
     load_tape,
+    parse_loads,
     tape_path,
     write_all_tapes,
 )
@@ -82,8 +83,8 @@ def cell_dir(cells: Path, n: int, rep: int, policy: str) -> Path:
     return cells / f"n_{n}_r{rep}_{policy}"
 
 
-def expected_cell_count() -> int:
-    return len(LOADS) * REPS * len(POLICIES)
+def expected_cell_count(loads: tuple[int, ...] | None = None) -> int:
+    return len(loads or LOADS) * REPS * len(POLICIES)
 
 
 def archive_metric(src_root: Path, dest: Path) -> None:
@@ -120,12 +121,13 @@ def rematerialize_pair(
     return built
 
 
-def collect_panel(results: Path) -> list[dict]:
+def collect_panel(results: Path, loads: tuple[int, ...] | None = None) -> list[dict]:
     rows: list[dict] = []
     missing: list[str] = []
     planned = planned_week_metres()
     leave_ats = load_planned_leave_ats()
-    for n in LOADS:
+    chosen = loads if loads is not None else LOADS
+    for n in chosen:
         for rep in range(REPS):
             tape = load_tape(tape_path(_HERE, n, rep))
             for policy in POLICIES:
@@ -143,7 +145,7 @@ def collect_panel(results: Path) -> list[dict]:
                 rows.append(row)
     if missing:
         raise SystemExit(
-            f"missing {len(missing)} result cell(s) (need {expected_cell_count()}): "
+            f"missing {len(missing)} result cell(s) (need {expected_cell_count(chosen)}): "
             + ", ".join(missing)
         )
     return rows
@@ -159,25 +161,43 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="Materialize and write configs only")
     parser.add_argument("--archive-only", action="store_true")
     parser.add_argument("--skip-sim", action="store_true")
+    parser.add_argument(
+        "--loads",
+        default=None,
+        help=f"Comma-separated loads to rematerialize/simulate/score "
+        f"(default: all {list(LOADS)}). Example: --loads 20,40",
+    )
+    parser.add_argument(
+        "--skip-existing",
+        action="store_true",
+        help="Skip simulate/archive when results/.../metric already exists",
+    )
     args = parser.parse_args(argv)
     baseline = args.baseline.resolve()
     cells = args.cells.resolve()
     results = args.results.resolve()
+    loads = parse_loads(args.loads)
 
-    if not tape_path(_HERE, LOADS[0], 0).is_file():
+    if not tape_path(_HERE, loads[0], 0).is_file():
         if args.archive_only:
             raise SystemExit(
                 f"missing tapes under {_HERE / 'tapes'}; "
                 "refuse to regenerate under --archive-only "
                 "(would rescore archived metrics against a new tape)"
             )
-        write_all_tapes(baseline, _HERE)
+        write_all_tapes(baseline, _HERE, loads=loads)
 
     simulate = not args.archive_only and not args.skip_sim and not args.dry_run
     rematerialize = args.dry_run or simulate
     if rematerialize:
-        for n in LOADS:
+        for n in loads:
             for rep in range(REPS):
+                if args.skip_existing and all(
+                    (results / f"n_{n}" / f"r{rep}" / policy / "metric").is_dir()
+                    for policy in POLICIES
+                ):
+                    print(f"Skip existing n={n} r{rep}", flush=True)
+                    continue
                 events = load_tape(tape_path(_HERE, n, rep))
                 print(f"Materialize n={n} rep={rep} ({len(events)} extras)", flush=True)
                 built = rematerialize_pair(baseline, cells, events, n, rep)
@@ -203,17 +223,32 @@ def main(argv: list[str] | None = None) -> int:
                     dest = results / f"n_{n}" / f"r{rep}" / policy / "metric"
                     archive_metric(cell, dest)
     elif args.skip_sim:
-        for n in LOADS:
+        for n in loads:
             for rep in range(REPS):
                 for policy in POLICIES:
                     cell = cell_dir(cells, n, rep, policy)
                     dest = results / f"n_{n}" / f"r{rep}" / policy / "metric"
+                    if args.skip_existing and dest.is_dir():
+                        continue
                     if (cell / "metric" / "metric_client_served.csv").is_file():
                         archive_metric(cell, dest)
 
     if args.dry_run:
         return 0
-    rows = collect_panel(results)
+    new_rows = collect_panel(results, loads=loads)
+    if args.loads is not None and (_HERE / "panel.csv").is_file():
+        from experiments.simulate_kyiv_pechersk.aggregate_panel import require_panel
+
+        keep_n = set(loads)
+        keep = [
+            row
+            for row in require_panel(_HERE / "panel.csv")
+            if int(row["n"]) not in keep_n
+        ]
+        rows = keep + new_rows
+        rows.sort(key=lambda row: (int(row["n"]), int(row["rep"]), str(row["policy"])))
+    else:
+        rows = new_rows
     write_panel(rows, _HERE / "panel.csv")
     means = summarize(rows)
     write_panel(means, _HERE / "panel_means.csv")
