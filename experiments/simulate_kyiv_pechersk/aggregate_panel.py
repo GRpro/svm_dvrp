@@ -98,7 +98,7 @@ def first_accepts(
 ) -> list[dict[str, str]]:
     """First sensor request for each extra at or after the fill (not exact tape time).
 
-    Measure only emits ClientRequest on sensor ticks (0, 86400, …). A same-id
+    Measure only emits ClientRequest on sensor ticks (0, 7200, …). A same-id
     1100 L fill does not create a request at ``time_s``.
     """
     return [row for row in _tape_accepts(rows, tape_events) if row is not None]

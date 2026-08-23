@@ -1,0 +1,43 @@
+{
+  "title": "execute_route",
+  "inscription_mode": "timed",
+  "diagram_only": true,
+  "black_and_white": true,
+  "graph_background": "#ffffff",
+  "hide_colorsets": true,
+  "hide_action_suffix": true,
+  "hide_guards": false,
+  "hide_tokens": true,
+  "hide_priority": true,
+  "node_labels": {
+    "main.Map": "Map",
+    "main.CurrentRoutes": "CurrentRoutes",
+    "main.FreeVehicle": "FreeVehicle",
+    "main.PendingVehicleRoute": "PendingRoute",
+    "main.ClientStates": "ClientStates",
+    "main.ClientStateUpdate": "ClientStateUpdate",
+    "main.SetState": "SetState",
+    "execute_route.Driving": "Driving",
+    "execute_route.Waiting": "Waiting",
+    "execute_route.Serving": "Serving",
+    "execute_route.Unloading": "Unloading",
+    "execute_route.Depot": "Depot",
+    "execute_route.FinishedRoute": "FinishedRoute",
+    "execute_route.ServedClient": "ServedClient",
+    "execute_route.StartRoute": "StartRoute",
+    "execute_route.Drive": "Drive",
+    "execute_route.Serve": "Serve",
+    "execute_route.Unload": "Unload",
+    "execute_route.Park": "Park",
+    "execute_route.WaitAtClient": "WaitAtClient",
+    "execute_route.WaitAtUnload": "WaitAtUnload",
+    "execute_route.WaitAtDepot": "WaitAtDepot"
+  },
+  "arc_inscriptions": {},
+  "bidirectional_pairs": [
+    ["execute_route.StartRoute", "main.Map"],
+    ["execute_route.Drive", "main.Map"],
+    ["execute_route.Serve", "main.ClientStates"]
+  ],
+  "notes": "Diagram-only Streamlit cpn_graph for execute_route cycle + main.SetState. Session key: execute_route_runtime. Bidirectional arcs = identity restores (x/[x]); vrs/[vrs1] and SetState cs_new stay as two arcs."
+}

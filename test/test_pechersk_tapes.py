@@ -170,3 +170,4 @@ def test_pair_shares_events_and_cheapest_config(tmp_path):
     text = (built["cheapest_detour"] / "config.py").read_text(encoding="utf-8")
     assert "DefaultDynamicAlgorithm" in text
     assert "dynamic_enabled=True" in text
+    assert "SENSOR_PERIOD = 7_200" in text

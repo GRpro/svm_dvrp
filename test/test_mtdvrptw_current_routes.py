@@ -64,8 +64,17 @@ def test_start_route_upserts_without_duplicate_vehicle():
     marking.set_tokens("main.FreeVehicle", ["v1"])
     marking.set_tokens("main.PendingVehicleRoute", [new_r])
     marking.set_tokens("main.Map", [[{"from": "depot", "to": "c1", "e_time": 10, "e_dist": 1}]])
+    marking.global_clock = 500
 
     t = cpn.get_transition_by_name("execute_route.StartRoute")
+    arc = next(
+        a
+        for a in cpn.arcs
+        if getattr(a.source, "name", None) == "execute_route.StartRoute"
+        and getattr(a.target, "name", None) == "execute_route.Driving"
+    )
+    assert arc.expression == "r1"
+
     cpn.fire_transition(t, marking, context)
 
     cr = _tokens(marking, "main.CurrentRoutes")
@@ -74,6 +83,11 @@ def test_start_route_upserts_without_duplicate_vehicle():
     assert len(routes) == 1
     assert vehicle_route_product_parts(routes[0])[0]["id"] == "v1"
     assert vehicle_route_product_parts(routes[0])[2] == 1  # new route version
+
+    driving = marking.get_multiset("execute_route.Driving").tokens
+    assert len(driving) == 1
+    # No @+ delay: available at the fire clock (not 2× clock from absolute time as delay).
+    assert driving[0].timestamp == 500
 
 
 def test_serve_upserts_current_routes_immediately_and_delays_serving_arc():

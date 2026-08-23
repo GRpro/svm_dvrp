@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
@@ -19,6 +21,7 @@ from experiments.simulate_kyiv_pechersk.aggregate_panel import (
     load_planned_leave_ats,
     paired_deltas,
     planned_week_metres,
+    require_panel,
     summarize,
     write_panel,
 )
@@ -37,6 +40,10 @@ POLICIES = {
     "next_stop": "NextStopDynamicAlgorithm",
 }
 
+# 2 h ticks: still a discrete sensor, half the Measure events of hourly.
+SENSOR_PERIOD = 7_200
+_MAX_AUTO_WORKERS = 6
+
 _CONFIG = '''"""Ensemble cell {policy} (generated)."""
 
 from __future__ import annotations
@@ -48,7 +55,7 @@ from swmdcvrptw.simulation_paths import SimulationPaths
 CLIENT_CAP_FULL = 990
 CLIENT_CAP_OVERFLOW = 1_100
 HORIZON_SECONDS = 7 * 86400
-SENSOR_PERIOD = 86_400
+SENSOR_PERIOD = 7_200
 
 
 def build_config(paths: SimulationPaths) -> NetConfig:
@@ -65,6 +72,14 @@ def build_config(paths: SimulationPaths) -> NetConfig:
         client_cap_overflow=CLIENT_CAP_OVERFLOW,
     )
 '''
+
+
+def auto_workers(requested: int = 0) -> int:
+    """How many cells to simulate at once. Default uses cpu-1, capped for RAM."""
+    if requested > 0:
+        return requested
+    cpus = os.cpu_count() or 1
+    return max(1, min(cpus - 1, _MAX_AUTO_WORKERS))
 
 
 def _run(cmd: list[str]) -> None:
@@ -85,6 +100,10 @@ def cell_dir(cells: Path, n: int, rep: int, policy: str) -> Path:
 
 def expected_cell_count(loads: tuple[int, ...] | None = None) -> int:
     return len(loads or LOADS) * REPS * len(POLICIES)
+
+
+def result_metric(results: Path, n: int, rep: int, policy: str) -> Path:
+    return results / f"n_{n}" / f"r{rep}" / policy / "metric"
 
 
 def archive_metric(src_root: Path, dest: Path) -> None:
@@ -131,7 +150,7 @@ def collect_panel(results: Path, loads: tuple[int, ...] | None = None) -> list[d
         for rep in range(REPS):
             tape = load_tape(tape_path(_HERE, n, rep))
             for policy in POLICIES:
-                metric = results / f"n_{n}" / f"r{rep}" / policy / "metric"
+                metric = result_metric(results, n, rep, policy)
                 if not metric.is_dir():
                     missing.append(f"n_{n}/r{rep}/{policy}")
                     continue
@@ -149,6 +168,50 @@ def collect_panel(results: Path, loads: tuple[int, ...] | None = None) -> list[d
             + ", ".join(missing)
         )
     return rows
+
+
+def simulate_cell(
+    python: str,
+    cell: Path,
+    dest: Path,
+    seed: int,
+    label: str,
+) -> str:
+    print(f"Simulate {label}", flush=True)
+    _run(
+        [
+            python,
+            "run_sim_ocel.py",
+            "--root",
+            str(cell),
+            "--seed",
+            str(seed),
+        ]
+    )
+    _run([python, "-m", "metric.ocel_project", "--root", str(cell)])
+    archive_metric(cell, dest)
+    return label
+
+
+def run_jobs_parallel(
+    jobs: list[tuple[str, Path, Path, int, str]],
+    workers: int,
+) -> None:
+    if not jobs:
+        return
+    workers = max(1, min(workers, len(jobs)))
+    print(f"Simulate {len(jobs)} cell(s) with {workers} worker(s)", flush=True)
+    if workers == 1:
+        for python, cell, dest, seed, label in jobs:
+            simulate_cell(python, cell, dest, seed, label)
+        return
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [
+            pool.submit(simulate_cell, python, cell, dest, seed, label)
+            for python, cell, dest, seed, label in jobs
+        ]
+        for fut in as_completed(futures):
+            print(f"Done {fut.result()}", flush=True)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -172,11 +235,18 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Skip simulate/archive when results/.../metric already exists",
     )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=0,
+        help="Parallel cell simulations (0 = min(cpu-1, 6))",
+    )
     args = parser.parse_args(argv)
     baseline = args.baseline.resolve()
     cells = args.cells.resolve()
     results = args.results.resolve()
     loads = parse_loads(args.loads)
+    workers = auto_workers(args.workers)
 
     if not tape_path(_HERE, loads[0], 0).is_file():
         if args.archive_only:
@@ -189,12 +259,12 @@ def main(argv: list[str] | None = None) -> int:
 
     simulate = not args.archive_only and not args.skip_sim and not args.dry_run
     rematerialize = args.dry_run or simulate
+    jobs: list[tuple[str, Path, Path, int, str]] = []
     if rematerialize:
         for n in loads:
             for rep in range(REPS):
                 if args.skip_existing and all(
-                    (results / f"n_{n}" / f"r{rep}" / policy / "metric").is_dir()
-                    for policy in POLICIES
+                    result_metric(results, n, rep, policy).is_dir() for policy in POLICIES
                 ):
                     print(f"Skip existing n={n} r{rep}", flush=True)
                     continue
@@ -208,26 +278,27 @@ def main(argv: list[str] | None = None) -> int:
                 if args.dry_run:
                     continue
                 for policy, cell in built.items():
-                    print(f"Simulate n={n} r{rep} {policy}", flush=True)
-                    _run(
-                        [
+                    dest = result_metric(results, n, rep, policy)
+                    if args.skip_existing and dest.is_dir():
+                        print(f"Skip existing n={n} r{rep} {policy}", flush=True)
+                        continue
+                    jobs.append(
+                        (
                             args.python,
-                            "run_sim_ocel.py",
-                            "--root",
-                            str(cell),
-                            "--seed",
-                            str(args.seed),
-                        ]
+                            cell,
+                            dest,
+                            args.seed,
+                            f"n={n} r{rep} {policy}",
+                        )
                     )
-                    _run([args.python, "-m", "metric.ocel_project", "--root", str(cell)])
-                    dest = results / f"n_{n}" / f"r{rep}" / policy / "metric"
-                    archive_metric(cell, dest)
+        if simulate:
+            run_jobs_parallel(jobs, workers)
     elif args.skip_sim:
         for n in loads:
             for rep in range(REPS):
                 for policy in POLICIES:
                     cell = cell_dir(cells, n, rep, policy)
-                    dest = results / f"n_{n}" / f"r{rep}" / policy / "metric"
+                    dest = result_metric(results, n, rep, policy)
                     if args.skip_existing and dest.is_dir():
                         continue
                     if (cell / "metric" / "metric_client_served.csv").is_file():
@@ -237,8 +308,6 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     new_rows = collect_panel(results, loads=loads)
     if args.loads is not None and (_HERE / "panel.csv").is_file():
-        from experiments.simulate_kyiv_pechersk.aggregate_panel import require_panel
-
         keep_n = set(loads)
         keep = [
             row

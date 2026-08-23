@@ -430,6 +430,13 @@ def test_skip_sim_does_not_rematerialize(tmp_path, monkeypatch):
     assert called == []
 
 
+def test_auto_workers_caps_and_respects_request():
+    from experiments.simulate_kyiv_pechersk.run_ensemble import _MAX_AUTO_WORKERS, auto_workers
+
+    assert auto_workers(4) == 4
+    assert 1 <= auto_workers(0) <= _MAX_AUTO_WORKERS
+
+
 _PLANNED = {
     "yard": (1000, 5000, 9000),
     "other": (2000,),
