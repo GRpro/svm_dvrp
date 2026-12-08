@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "positions": {
+    "main.ClientRequest": {
+      "x": -336,
+      "y": -218
+    },
+    "main.Map": {
+      "x": 97,
+      "y": -42
+    },
+    "main.CurrentRoutes": {
+      "x": 104,
+      "y": 109
+    },
+    "metrics.HandledDynamicRequests": {
+      "x": 44,
+      "y": -136
+    },
+    "execute_route.ServedClient": {
+      "x": 94,
+      "y": -217
+    },
+    "dynamic_algorithm.RouteUpdateGroup": {
+      "x": -100,
+      "y": 33
+    },
+    "dynamic_algorithm.InProgress": {
+      "x": -216,
+      "y": -52
+    },
+    "dynamic_algorithm.IgnoredUnableToHandle": {
+      "x": 43,
+      "y": -97
+    },
+    "dynamic_algorithm.IgnoredAttemptsExceeded": {
+      "x": -262,
+      "y": 37
+    },
+    "dynamic_algorithm.ApplyRejects": {
+      "x": -266,
+      "y": 106
+    },
+    "execute_route.CancelPendingClient": {
+      "x": -96,
+      "y": -219
+    },
+    "dynamic_algorithm.DynamicRequestHandle": {
+      "x": -99,
+      "y": -51
+    },
+    "dynamic_algorithm.ApplyRouteUpdate": {
+      "x": -99,
+      "y": 110
+    },
+    "dynamic_algorithm.Accept": {
+      "x": -100,
+      "y": -135
+    },
+    "dynamic_algorithm.Skip": {
+      "x": -330,
+      "y": -52
+    }
+  }
+}

@@ -1,0 +1,15 @@
+client_id,start_time,capacity,full,overflow
+c1,0,2000,False,False
+c2,0,2000,False,False
+c3,0,4000,True,False
+c4,0,0,False,False
+c1,100,0,False,False
+c2,380,0,False,False
+c3,1025,0,False,False
+c2,1310,0,False,False
+c1,3500,4000,True,False
+c2,3500,0,False,False
+c3,3500,0,False,False
+c4,3500,4000,True,False
+c4,5560,0,False,False
+c1,5840,0,False,False

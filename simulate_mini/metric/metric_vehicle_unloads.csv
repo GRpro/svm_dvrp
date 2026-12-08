@@ -1,0 +1,3 @@
+vehicle_id,dist_traveled,unload_time,capacity
+v1,300,660,4000
+v1,510,5100,4000

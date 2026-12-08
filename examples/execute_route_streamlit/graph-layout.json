@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "positions": {
+    "main.PendingVehicleRoute": {
+      "x": -234,
+      "y": -361
+    },
+    "main.Map": {
+      "x": -157,
+      "y": -316
+    },
+    "main.FreeVehicle": {
+      "x": -242,
+      "y": -419
+    },
+    "main.CurrentRoutes": {
+      "x": -81,
+      "y": -154
+    },
+    "main.ClientStates": {
+      "x": 240,
+      "y": -237
+    },
+    "main.ClientStateUpdate": {
+      "x": 178,
+      "y": -377
+    },
+    "execute_route.FinishedRoute": {
+      "x": -79,
+      "y": -87
+    },
+    "execute_route.Driving": {
+      "x": -32,
+      "y": -292
+    },
+    "execute_route.Unloading": {
+      "x": 191,
+      "y": -132
+    },
+    "execute_route.Serving": {
+      "x": 247,
+      "y": -173
+    },
+    "execute_route.ServedClient": {
+      "x": 11,
+      "y": -377
+    },
+    "execute_route.Depot": {
+      "x": 131,
+      "y": -84
+    },
+    "execute_route.Waiting": {
+      "x": -217,
+      "y": 54
+    },
+    "execute_route.StartRoute": {
+      "x": -103,
+      "y": -421
+    },
+    "execute_route.Serve": {
+      "x": 94,
+      "y": -297
+    },
+    "execute_route.Park": {
+      "x": 97,
+      "y": -149
+    },
+    "execute_route.Drive": {
+      "x": -218,
+      "y": -237
+    },
+    "execute_route.Unload": {
+      "x": 98,
+      "y": -222
+    },
+    "execute_route.WaitAtUnload": {
+      "x": 154,
+      "y": -4
+    },
+    "execute_route.WaitAtClient": {
+      "x": 252,
+      "y": 51
+    },
+    "execute_route.WaitAtDepot": {
+      "x": 24,
+      "y": -32
+    },
+    "main.SetState": {
+      "x": 236,
+      "y": -307
+    }
+  }
+}

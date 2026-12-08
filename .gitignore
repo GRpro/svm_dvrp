@@ -4,3 +4,21 @@
 __pycache__
 #simulate/model/*
 .env
+.venv
+
+docs/*
+
+# Offline OCEL exports (large; regenerate via run_sim_ocel.py)
+*.jsonocel
+CONCEPTS.md
+cpn-py.code-workspace
+docs
+legacy
+.ipynb_checkpoints/
+
+# Generated experiment run trees (rematerialize / re-simulate locally)
+experiments/**/cells/
+experiments/**/results/
+
+# Notebook-rendered charts (rebuilt from panel.csv)
+experiments/**/figures/*.png

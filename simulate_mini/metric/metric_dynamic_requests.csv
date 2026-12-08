@@ -1,0 +1,4 @@
+client_id,request_time,overflow,outcome,attempts,accept_time,outcome_time,latency,fail_reason,freeze_seconds
+c3,0,False,inserted,2,0,1000,1000,lost_anchor,0
+c1,3600,False,inserted,1,3600,4100,500,,500
+c4,3600,False,inserted,2,3600,4600,1000,version_mismatch,0

@@ -1,0 +1,107 @@
+client_id,collection_windows,capacity_per_collection
+бульв. Лесі Українки 10-А,"[{start=432000,end=518400,num_col=1}]",1100
+бульв. Лесі Українки 14,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=2};{start=172800,end=259200,num_col=1};{start=259200,end=345600,num_col=1};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=1}]",1100
+бульв. Лесі Українки 16,"[{start=432000,end=518400,num_col=1}]",1100
+бульв. Лесі Українки 17,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=2};{start=172800,end=259200,num_col=2};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=2}]",1100
+бульв. Лесі Українки 2,"[{start=432000,end=518400,num_col=1}]",1100
+бульв. Лесі Українки 20/22,"[{start=0,end=86400,num_col=6};{start=86400,end=172800,num_col=2};{start=172800,end=259200,num_col=5};{start=259200,end=345600,num_col=1};{start=345600,end=432000,num_col=5};{start=432000,end=518400,num_col=6}]",1100
+бульв. Лесі Українки 3,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=2};{start=172800,end=259200,num_col=2};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=2}]",1100
+бульв. Лесі Українки 8,"[{start=0,end=86400,num_col=1};{start=86400,end=172800,num_col=1};{start=259200,end=345600,num_col=1};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=1}]",1100
+бульв. Лесі Українки 9,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=2};{start=172800,end=259200,num_col=2};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=2}]",1100
+бульв. Марії Приймаченко 7,"[{start=432000,end=518400,num_col=1}]",1100
+бульв. Марії Приймаченко 8-А,"[{start=0,end=86400,num_col=3};{start=86400,end=172800,num_col=2};{start=172800,end=259200,num_col=2};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=3};{start=432000,end=518400,num_col=3}]",1100
+бульв. Миколи Міхновського 7,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=2};{start=172800,end=259200,num_col=2};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=2};{start=518400,end=604800,num_col=2}]",1100
+вул. Євгена Коновальця 33,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Івана Мазепи 11-А,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Івана Мазепи 12,"[{start=0,end=86400,num_col=1};{start=172800,end=259200,num_col=1};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=1}]",1100
+вул. Івана Мазепи 18/29,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=2};{start=259200,end=345600,num_col=1};{start=432000,end=518400,num_col=2}]",1100
+вул. Івана Мазепи 3-А,"[{start=0,end=86400,num_col=4};{start=172800,end=259200,num_col=5};{start=259200,end=345600,num_col=4};{start=432000,end=518400,num_col=5}]",1100
+вул. Івана Мазепи 4/6,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Івана Мазепи 7,"[{start=0,end=86400,num_col=1};{start=86400,end=172800,num_col=1};{start=172800,end=259200,num_col=1};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=1}]",1100
+вул. Інститутська 13-А,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Інститутська 15/5,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Інститутська 24/7,"[{start=0,end=86400,num_col=3};{start=86400,end=172800,num_col=3};{start=172800,end=259200,num_col=3};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=3}]",1100
+вул. Іоанна Павла ІІ 19,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Академіка Богомольця 6,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Академіка Богомольця 8-А,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Андрія Верхогляда 10/10,"[{start=0,end=86400,num_col=4};{start=86400,end=172800,num_col=3};{start=172800,end=259200,num_col=4};{start=259200,end=345600,num_col=3};{start=345600,end=432000,num_col=4};{start=432000,end=518400,num_col=4}]",1100
+вул. Андрія Верхогляда 2,"[{start=0,end=86400,num_col=3};{start=86400,end=172800,num_col=2};{start=172800,end=259200,num_col=3};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=3};{start=432000,end=518400,num_col=2}]",1100
+вул. Арсенальна 17,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Басейна 17,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=2};{start=172800,end=259200,num_col=1};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=2};{start=518400,end=604800,num_col=1}]",1100
+вул. Бастіонна 5-А,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=2};{start=172800,end=259200,num_col=2};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=2}]",1100
+вул. Василя Тютюнника 47,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Велика Васильківська 15/2,"[{start=0,end=86400,num_col=2};{start=172800,end=259200,num_col=2};{start=345600,end=432000,num_col=2}]",1100
+вул. Велика Васильківська 45,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Гусовського 2,"[{start=432000,end=518400,num_col=2}]",1100
+вул. Гусовського 8/10,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Джона Маккейна 13/2,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Джона Маккейна 39,"[{start=0,end=86400,num_col=1};{start=86400,end=172800,num_col=1};{start=172800,end=259200,num_col=1};{start=259200,end=345600,num_col=1};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=1}]",1100
+вул. Дмитра Дорошенка 55,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Заньковецької 8,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Князів Острозьких 15,"[{start=0,end=86400,num_col=1};{start=172800,end=259200,num_col=1};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=1};{start=518400,end=604800,num_col=1}]",1100
+вул. Князів Острозьких 17/2,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=2};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=2}]",1100
+вул. Князів Острозьких 41/8,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=2};{start=172800,end=259200,num_col=2};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=2}]",1100
+вул. Круглоуніверситетська 15,"[{start=0,end=86400,num_col=1};{start=86400,end=172800,num_col=1};{start=172800,end=259200,num_col=1};{start=259200,end=345600,num_col=1};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=1}]",1100
+вул. Лаврська 4,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=2};{start=172800,end=259200,num_col=2};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=2}]",1100
+вул. Лейпцизька 2/37,"[{start=0,end=86400,num_col=4};{start=86400,end=172800,num_col=3};{start=172800,end=259200,num_col=4};{start=259200,end=345600,num_col=3};{start=345600,end=432000,num_col=4};{start=432000,end=518400,num_col=3}]",1100
+вул. Леоніда Первомайського 4,"[{start=0,end=86400,num_col=1};{start=86400,end=172800,num_col=1};{start=259200,end=345600,num_col=1};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=1}]",1100
+вул. Леоніда Первомайського 9-А,"[{start=0,end=86400,num_col=2};{start=172800,end=259200,num_col=2};{start=345600,end=432000,num_col=2}]",1100
+вул. Липська 12/5,"[{start=0,end=86400,num_col=1};{start=86400,end=172800,num_col=1};{start=172800,end=259200,num_col=1};{start=345600,end=432000,num_col=1};{start=518400,end=604800,num_col=1}]",1100
+вул. Лютеранська 7/10,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Мала Шияновська 14/13,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=2};{start=172800,end=259200,num_col=2};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=2}]",1100
+вул. Мала Шияновська 5,"[{start=0,end=86400,num_col=1};{start=172800,end=259200,num_col=1};{start=345600,end=432000,num_col=1}]",1100
+вул. Мечнікова 18,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=1};{start=172800,end=259200,num_col=2};{start=259200,end=345600,num_col=1};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=2}]",1100
+вул. Михайла Бойчука 1-А,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=1};{start=172800,end=259200,num_col=1};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=2};{start=518400,end=604800,num_col=2}]",1100
+вул. Михайла Грушевського 28/2,"[{start=0,end=86400,num_col=5};{start=86400,end=172800,num_col=4};{start=172800,end=259200,num_col=3};{start=259200,end=345600,num_col=3};{start=345600,end=432000,num_col=5};{start=432000,end=518400,num_col=5}]",1100
+вул. Михайла Грушевського 34/1,"[{start=0,end=86400,num_col=1};{start=86400,end=172800,num_col=2};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=2}]",1100
+вул. Михайла Омеляновича-Павленка 18/20,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=1};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=2}]",1100
+вул. Німанська 4,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Німанська 5,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=1};{start=172800,end=259200,num_col=2};{start=259200,end=345600,num_col=1};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=2}]",1100
+вул. Олександра Копиленка 3,"[{start=0,end=86400,num_col=3};{start=86400,end=172800,num_col=3};{start=172800,end=259200,num_col=2};{start=259200,end=345600,num_col=3};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=3}]",1100
+вул. Ольгинська 2/1,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=1};{start=172800,end=259200,num_col=2};{start=259200,end=345600,num_col=1};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=2}]",1100
+вул. Павла Загребельного 28,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Панаса Мирного 2/44,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Панаса Мирного 5,"[{start=0,end=86400,num_col=1};{start=86400,end=172800,num_col=1};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=1}]",1100
+вул. Пилипа Орлика 22/2,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=1};{start=172800,end=259200,num_col=1};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=2}]",1100
+вул. Пилипа Орлика 6,"[{start=0,end=86400,num_col=1};{start=432000,end=518400,num_col=2}]",1100
+вул. Предславинська 51,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Професора Підвисоцького 6-А,"[{start=432000,end=518400,num_col=2}]",1100
+вул. Рибальська 3,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Різницька 11-Б,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Різницька 8,"[{start=0,end=86400,num_col=2};{start=172800,end=259200,num_col=1};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=2}]",1100
+вул. Саксаганського 12-А,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=1};{start=172800,end=259200,num_col=2};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=1}]",1100
+вул. Саперне Поле 28,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Старонаводницька 4,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Старонаводницька 6-А,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Хрещатик 15,"[{start=0,end=86400,num_col=6};{start=86400,end=172800,num_col=6};{start=172800,end=259200,num_col=6};{start=259200,end=345600,num_col=6};{start=345600,end=432000,num_col=6};{start=432000,end=518400,num_col=6}]",1100
+вул. Хрещатик 21,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Цитадельна 5/9,"[{start=0,end=86400,num_col=1};{start=86400,end=172800,num_col=1};{start=172800,end=259200,num_col=1};{start=259200,end=345600,num_col=1};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=1}]",1100
+вул. Шовковична 11/1,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Шовковична 13/2,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=2};{start=172800,end=259200,num_col=1};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=2}]",1100
+вул. Шовковична 30-А,"[{start=432000,end=518400,num_col=1}]",1100
+вул. Шота Руставелі 21,"[{start=0,end=86400,num_col=3};{start=86400,end=172800,num_col=2};{start=172800,end=259200,num_col=1};{start=259200,end=345600,num_col=1};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=2}]",1100
+вул. Шота Руставелі 36,"[{start=0,end=86400,num_col=1};{start=86400,end=172800,num_col=1};{start=172800,end=259200,num_col=1};{start=259200,end=345600,num_col=1};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=1}]",1100
+пров. Євгена Гуцала 3,"[{start=0,end=86400,num_col=3};{start=86400,end=172800,num_col=3};{start=172800,end=259200,num_col=3};{start=259200,end=345600,num_col=3};{start=345600,end=432000,num_col=3};{start=432000,end=518400,num_col=3}]",1100
+пров. Євгена Гуцала 5,"[{start=432000,end=518400,num_col=1}]",1100
+пров. Івана Мар'яненка 13,"[{start=432000,end=518400,num_col=1}]",1100
+пров. Івана Мар'яненка 14,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=1};{start=172800,end=259200,num_col=1};{start=259200,end=345600,num_col=1};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=2}]",1100
+пров. Іподромний 5,"[{start=0,end=86400,num_col=1};{start=172800,end=259200,num_col=1};{start=432000,end=518400,num_col=1}]",1100
+пров. Іпсилантієвський 3,"[{start=0,end=86400,num_col=5};{start=172800,end=259200,num_col=5};{start=345600,end=432000,num_col=5};{start=432000,end=518400,num_col=5}]",1100
+пров. Бастіонний 5,"[{start=432000,end=518400,num_col=1}]",1100
+пров. Виноградний 6,"[{start=86400,end=172800,num_col=1};{start=259200,end=345600,num_col=1};{start=432000,end=518400,num_col=1}]",1100
+пров. Костя Гордієнка 1-А,"[{start=0,end=86400,num_col=2};{start=172800,end=259200,num_col=2};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=2}]",1100
+пров. Костя Гордієнка 10,"[{start=432000,end=518400,num_col=1}]",1100
+пров. Костя Гордієнка 3,"[{start=432000,end=518400,num_col=1}]",1100
+пров. Микільський 1/25,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=2};{start=172800,end=259200,num_col=2};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=2};{start=432000,end=518400,num_col=2}]",1100
+узвіз Кловський 10,"[{start=0,end=86400,num_col=2};{start=86400,end=172800,num_col=1};{start=172800,end=259200,num_col=1};{start=259200,end=345600,num_col=2};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=2}]",1100
+узвіз Кловський 11,"[{start=0,end=86400,num_col=1};{start=86400,end=172800,num_col=1};{start=172800,end=259200,num_col=1};{start=259200,end=345600,num_col=1};{start=345600,end=432000,num_col=1};{start=432000,end=518400,num_col=1};{start=518400,end=604800,num_col=1}]",1100
+узвіз Кловський 14/24,"[{start=86400,end=172800,num_col=4};{start=259200,end=345600,num_col=4};{start=432000,end=518400,num_col=4}]",1100
+узвіз Кловський 17,"[{start=432000,end=518400,num_col=1}]",1100
+узвіз Кловський 20,"[{start=432000,end=518400,num_col=1}]",1100
+узвіз Кловський 24,"[{start=432000,end=518400,num_col=1}]",1100
+узвіз Кловський 3,"[{start=0,end=86400,num_col=1};{start=432000,end=518400,num_col=1}]",1100
+узвіз Кловський 6,"[{start=432000,end=518400,num_col=1}]",1100
+узвіз Кловський 9/2,"[{start=0,end=86400,num_col=2};{start=172800,end=259200,num_col=2};{start=345600,end=432000,num_col=2}]",1100
+узвіз Печерський 17,"[{start=432000,end=518400,num_col=1}]",1100
+узвіз Печерський 18,"[{start=432000,end=518400,num_col=1}]",1100
+узвіз Печерський 19,"[{start=0,end=86400,num_col=1};{start=172800,end=259200,num_col=1};{start=432000,end=518400,num_col=1}]",1100

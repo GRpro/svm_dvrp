@@ -1,13 +1,20 @@
+import argparse
+import sys
+from pathlib import Path
+
 import pandas as pd
-import os
 from statistics import mean, median, stdev
 
+from swmdcvrptw.simulation_paths import SimulationPaths, parse_cli_root
 
-def compute(period):
+_REPO = Path(__file__).resolve().parents[1]
+_DEFAULT_CSV = "metric_drive_routes.csv"
+
+
+def compute(path):
 
     # Load the data
-    drive_path = os.path.join("..", "simulate", "metric", f"metric_drive_routes_{period}.csv")
-    drive_df = pd.read_csv(drive_path)
+    drive_df = pd.read_csv(path)
 
     # Group by vehicle and collect distances and times
     vehicle_metrics = drive_df.groupby('vehicle_id').agg({
@@ -53,6 +60,36 @@ def compute(period):
     print_stats("Drive Distance", all_distances)
     print_stats("Drive Time", all_times)
 
-if __name__ == '__main__':
-    period = 1
-    compute(period)
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Drive-route distance/time metrics from metric_drive_routes.csv"
+    )
+    parser.add_argument(
+        "--csv",
+        type=Path,
+        default=None,
+        help="Drive-routes CSV (default: <root>/metric/metric_drive_routes.csv)",
+    )
+    parser.add_argument(
+        "--root",
+        type=parse_cli_root,
+        default=None,
+        help="Simulation run root for default paths (default: <repo>/simulate; blank → default)",
+    )
+    args = parser.parse_args(argv)
+    paths = SimulationPaths.from_cli_root(args.root, _REPO)
+    csv_path = Path(args.csv) if args.csv is not None else paths.metric_dir / _DEFAULT_CSV
+    if not csv_path.is_file():
+        print(f"error: CSV not found: {csv_path}", file=sys.stderr)
+        print(
+            "hint: run `python -m metric.ocel_project [--root …]` to write family CSVs",
+            file=sys.stderr,
+        )
+        return 1
+    compute(str(csv_path))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

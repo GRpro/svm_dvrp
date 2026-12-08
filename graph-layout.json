@@ -1,0 +1,313 @@
+{
+  "version": 1,
+  "positions": {
+    "main.FreeVehicle": {
+      "x": -376,
+      "y": -181
+    },
+    "main.ClientRequest": {
+      "x": -395,
+      "y": 197
+    },
+    "main.AvailableVehicles": {
+      "x": -411,
+      "y": -31
+    },
+    "main.AvailableClients": {
+      "x": -948,
+      "y": 138
+    },
+    "main.ClientStates": {
+      "x": 246,
+      "y": 282
+    },
+    "main.RegisteredClients": {
+      "x": -885,
+      "y": -18
+    },
+    "main.RegisteredVehicles": {
+      "x": -881,
+      "y": -192
+    },
+    "main.ClientStateUpdate": {
+      "x": -71,
+      "y": -8
+    },
+    "main.Map": {
+      "x": -385,
+      "y": -567
+    },
+    "main.Route": {
+      "x": -652,
+      "y": -272
+    },
+    "main.BatchVehicleIds": {
+      "x": 107,
+      "y": -173
+    },
+    "main.BatchTrainEnabled": {
+      "x": -110,
+      "y": 293
+    },
+    "main.DynamicRequestEnabled": {
+      "x": 560,
+      "y": 365
+    },
+    "main.SensorScheduler": {
+      "x": 66,
+      "y": 623
+    },
+    "main.CurrentRoutes": {
+      "x": -114,
+      "y": -837
+    },
+    "main.PendingVehicleRoute": {
+      "x": -111,
+      "y": -181
+    },
+    "metrics.ClientRequestSensor": {
+      "x": -261,
+      "y": 603
+    },
+    "metrics.HandledDynamicRequests": {
+      "x": -204,
+      "y": 192
+    },
+    "init_client_states.Init": {
+      "x": -1462,
+      "y": -531
+    },
+    "init_client_states.Partitions": {
+      "x": -883,
+      "y": -516
+    },
+    "execute_route.FinishedRoute": {
+      "x": 100,
+      "y": -566
+    },
+    "execute_route.Driving": {
+      "x": 268,
+      "y": -1240
+    },
+    "execute_route.Unloading": {
+      "x": 1189,
+      "y": -578
+    },
+    "execute_route.Serving": {
+      "x": 717,
+      "y": -557
+    },
+    "execute_route.FinishedRoutes": {
+      "x": 945,
+      "y": -87
+    },
+    "execute_route.ServedClient": {
+      "x": 439,
+      "y": 158
+    },
+    "execute_route.Depot": {
+      "x": 333,
+      "y": -565
+    },
+    "execute_route.Waiting": {
+      "x": 393,
+      "y": -171
+    },
+    "execute_route.Metric_SC": {
+      "x": 978,
+      "y": -789
+    },
+    "dynamic_algorithm.RouteUpdateGroup": {
+      "x": -963,
+      "y": -988
+    },
+    "dynamic_algorithm.InProgress": {
+      "x": -374,
+      "y": -854
+    },
+    "dynamic_algorithm.IgnoredUnableToHandle": {
+      "x": -1195,
+      "y": -699
+    },
+    "dynamic_algorithm.IgnoredAttemptsExceeded": {
+      "x": -745,
+      "y": -1226
+    },
+    "init_route_states.Partitions": {
+      "x": -882,
+      "y": -381
+    },
+    "init_route_states.Init": {
+      "x": -1459,
+      "y": -377
+    },
+    "init_clients.Init": {
+      "x": -1474,
+      "y": -16
+    },
+    "init_vehicles.Init": {
+      "x": -1463,
+      "y": -197
+    },
+    "scheduler.RunStart": {
+      "x": 1466,
+      "y": 520
+    },
+    "scheduler.DynamicKick": {
+      "x": 940,
+      "y": 556
+    },
+    "scheduler.DisableToken": {
+      "x": 835,
+      "y": 310
+    },
+    "scheduler.HorizonEndToken": {
+      "x": 1273,
+      "y": -86
+    },
+    "scheduler.HorizonCompleted": {
+      "x": 1543,
+      "y": 38
+    },
+    "main.AddVehicle": {
+      "x": -655,
+      "y": -190
+    },
+    "main.AddClient": {
+      "x": -646,
+      "y": -11
+    },
+    "main.SetState": {
+      "x": -38,
+      "y": 107
+    },
+    "main.MergeRequests": {
+      "x": -593,
+      "y": 563
+    },
+    "main.UpdateRoute": {
+      "x": -468,
+      "y": -275
+    },
+    "main.Metric": {
+      "x": -258,
+      "y": 487
+    },
+    "main.Measure": {
+      "x": 133,
+      "y": 460
+    },
+    "init_client_states.Load": {
+      "x": -652,
+      "y": -511
+    },
+    "init_client_states.LoadPartitions": {
+      "x": -1121,
+      "y": -526
+    },
+    "execute_route.StartRoute": {
+      "x": -100,
+      "y": -615
+    },
+    "execute_route.Serve": {
+      "x": 706,
+      "y": -792
+    },
+    "execute_route.CancelPendingClient": {
+      "x": 235,
+      "y": 161
+    },
+    "execute_route.FinishVehicleRoute": {
+      "x": 103,
+      "y": -400
+    },
+    "execute_route.RoutesFinished": {
+      "x": 952,
+      "y": 186
+    },
+    "execute_route.Park": {
+      "x": 289,
+      "y": -787
+    },
+    "execute_route.Drive": {
+      "x": -302,
+      "y": -394
+    },
+    "execute_route.Unload": {
+      "x": 1215,
+      "y": -807
+    },
+    "execute_route.DropServedClient": {
+      "x": 850,
+      "y": -701
+    },
+    "execute_route.WaitAtUnload": {
+      "x": 1149,
+      "y": -387
+    },
+    "execute_route.WaitAtClient": {
+      "x": 708,
+      "y": -380
+    },
+    "dynamic_algorithm.DynamicRequestHandle": {
+      "x": -1197,
+      "y": -861
+    },
+    "dynamic_algorithm.ApplyRouteUpdate": {
+      "x": -607,
+      "y": -925
+    },
+    "dynamic_algorithm.Accept": {
+      "x": -609,
+      "y": -777
+    },
+    "dynamic_algorithm.Skip": {
+      "x": -274,
+      "y": -1079
+    },
+    "dynamic_algorithm.RetryUnable": {
+      "x": -607,
+      "y": -639
+    },
+    "init_route_states.Load": {
+      "x": -657,
+      "y": -380
+    },
+    "init_route_states.LoadPartitions": {
+      "x": -1119,
+      "y": -382
+    },
+    "init_clients.Load": {
+      "x": -1112,
+      "y": -13
+    },
+    "init_vehicles.Load": {
+      "x": -1118,
+      "y": -189
+    },
+    "batch_algorithm.WriteInput": {
+      "x": -945,
+      "y": 326
+    },
+    "execute_route.WaitAtDepot": {
+      "x": 356,
+      "y": -386
+    },
+    "scheduler.StartRun": {
+      "x": 1277,
+      "y": 186
+    },
+    "scheduler.DynamicPeriod": {
+      "x": 577,
+      "y": 560
+    },
+    "scheduler.Disable": {
+      "x": 641,
+      "y": 178
+    },
+    "scheduler.CompleteHorizon": {
+      "x": 1541,
+      "y": -85
+    }
+  }
+}

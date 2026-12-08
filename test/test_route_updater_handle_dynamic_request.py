@@ -1,9 +1,9 @@
 import unittest
 
-from datatype import ClientRequest, Location, VehicleRoute, VehicleRoutes, VehicleState, Locations, Map, \
+from common.datatype import ClientRequest, Location, VehicleRoute, VehicleRoutes, VehicleState, Locations, Map, \
     RouteKey, RouteMetadata, RouteUpdateResult, RouteUpdateGroup, VehicleRouteUpdate, DynamicClientRequests, \
     DynamicClientRequest
-from routes_dynamic import handle_dynamic_request, apply_route_update
+from dynamic.routes_dynamic import handle_dynamic_request, apply_route_update
 
 
 class TestRouteUpdaterHandleDynamicRequest(unittest.TestCase):
@@ -295,6 +295,19 @@ class TestRouteUpdaterHandleDynamicRequest(unittest.TestCase):
             related_requests=[DynamicClientRequest(ClientRequest(c_id='cX',
                                                                  r_time=100,
                                                                  overflow=True), 1)]), result)
+
+    def test_skips_vehicle_with_at_most_one_future_stop(self):
+        vehicle_routes = VehicleRoutes(vehicle_routes=[
+            VehicleRoute(
+                state=VehicleState("v1", 0, 0, Location("c1", 3600)),
+                locations=Locations([Location("depot", 7200)]),
+                version=1,
+            )
+        ])
+        client_requests = DynamicClientRequests(client_requests=[
+            DynamicClientRequest(ClientRequest("cX", 100, True), 1)
+        ])
+        self.assertIsNone(handle_dynamic_request(client_requests, vehicle_routes, self.map))
 
 
 if __name__ == "__main__":

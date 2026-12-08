@@ -1,7 +1,7 @@
 import io
 import unittest
 
-from datatype import VehicleRoutes, DynamicRequestResult, ClientRequest, RouteUpdateGroup, VehicleRouteUpdate, Location, \
+from common.datatype import VehicleRoutes, DynamicRequestResult, ClientRequest, RouteUpdateGroup, VehicleRouteUpdate, Location, \
     DynamicClientRequest, RouteUpdateResult, VehicleRoute, VehicleState, Locations
 
 
@@ -19,6 +19,24 @@ class TestSerde(unittest.TestCase):
             '{id="depot",leave_at=500}],1)@0',
             data.vehicle_routes[0].as_cpn_ms()
         )
+
+    def test_vehicle_route_from_cpn_ms_round_trip(self):
+        original = (
+            '1`({id="v1",cap=10,dist_trvl=1568,loc={id="depot",leave_at=135}},'
+            '[{id="c1",leave_at=200},{id="c2",leave_at=300},{id="unload",leave_at=400},'
+            '{id="depot",leave_at=500}],1)@0'
+        )
+        route = VehicleRoute.from_cpn_ms(original)
+        self.assertEqual("v1", route.state.vehicle_id)
+        self.assertEqual(4, len(route.locations.locations))
+        self.assertEqual(1, route.version)
+        self.assertEqual(original, route.as_cpn_ms())
+
+    def test_vehicle_route_from_cpn_ms_invalid_line(self):
+        with self.assertRaises(ValueError):
+            VehicleRoute.from_cpn_ms("")
+        with self.assertRaises(ValueError):
+            VehicleRoute.from_cpn_ms("not-a-route")
 
     def test_dynamic_request_result_serialize(self):
         data = DynamicRequestResult(

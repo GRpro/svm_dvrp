@@ -1,0 +1,408 @@
+vehicle_id,location,event,time
+v1,depot,started_drive,0
+v1,вул. Басейна 17,started_drive,1025
+v1,вул. Липська 12/5,started_drive,1268
+v1,вул. Князів Острозьких 15,started_drive,1513
+v1,узвіз Кловський 11,started_drive,1870
+v1,вул. Михайла Бойчука 1-А,started_drive,2110
+v1,бульв. Миколи Міхновського 7,started_drive,2386
+v1,unload,started_drive,4267
+v1,depot,started_drive,86400
+v1,вул. Хрещатик 15,started_drive,87384
+v1,вул. Ольгинська 2/1,started_drive,87589
+v1,вул. Круглоуніверситетська 15,started_drive,87798
+v1,вул. Басейна 17,started_drive,88006
+v1,вул. Велика Васильківська 15/2,started_drive,88212
+v1,вул. Шота Руставелі 21,started_drive,88406
+v1,вул. Шота Руставелі 36,started_drive,88598
+v1,бульв. Лесі Українки 8,started_drive,88825
+v1,unload,started_drive,90890
+v1,бульв. Миколи Міхновського 7,started_drive,92591
+v1,вул. Андрія Верхогляда 10/10,started_drive,92843
+v1,вул. Андрія Верхогляда 2,started_drive,93046
+v1,вул. Німанська 5,started_drive,93239
+v1,вул. Михайла Бойчука 1-А,started_drive,93436
+v1,вул. Бастіонна 5-А,started_drive,93635
+v1,бульв. Марії Приймаченко 8-А,started_drive,93850
+v1,unload,started_drive,95789
+v1,вул. Джона Маккейна 39,started_drive,97555
+v1,бульв. Лесі Українки 17,started_drive,97809
+v1,вул. Мала Шияновська 5,started_drive,97993
+v1,вул. Мала Шияновська 14/13,started_drive,98178
+v1,бульв. Лесі Українки 20/22,started_drive,98380
+v1,бульв. Лесі Українки 9,started_drive,98569
+v1,вул. Леоніда Первомайського 9-А,started_drive,98765
+v1,вул. Леоніда Первомайського 4,started_drive,98955
+v1,узвіз Печерський 19,started_drive,99172
+v1,unload,started_drive,101240
+v1,узвіз Кловський 11,started_drive,103011
+v1,вул. Цитадельна 5/9,started_drive,103312
+v1,вул. Князів Острозьких 41/8,started_drive,103510
+v1,вул. Лейпцизька 2/37,started_drive,103704
+v1,вул. Різницька 8,started_drive,103903
+v1,вул. Панаса Мирного 5,started_drive,104104
+v1,вул. Олександра Копиленка 3,started_drive,104293
+v1,пров. Євгена Гуцала 3,started_drive,104478
+v1,пров. Іподромний 5,started_drive,104715
+v1,unload,started_drive,106800
+v1,бульв. Лесі Українки 14,started_drive,108665
+v1,бульв. Лесі Українки 3,started_drive,108867
+v1,пров. Івана Мар'яненка 14,started_drive,109077
+v1,вул. Мечнікова 18,started_drive,109272
+v1,узвіз Кловський 9/2,started_drive,109464
+v1,узвіз Кловський 10,started_drive,109661
+v1,пров. Костя Гордієнка 1-А,started_drive,109851
+v1,вул. Пилипа Орлика 22/2,started_drive,110037
+v1,узвіз Кловський 3,started_drive,110240
+v1,вул. Михайла Грушевського 34/1,started_drive,110437
+v1,unload,started_drive,112567
+v1,вул. Саксаганського 12-А,started_drive,114448
+v1,вул. Пилипа Орлика 6,started_drive,114722
+v1,вул. Шовковична 13/2,started_drive,114915
+v1,вул. Липська 12/5,started_drive,115103
+v1,вул. Інститутська 24/7,started_drive,115295
+v1,вул. Михайла Грушевського 28/2,started_drive,115489
+v1,вул. Івана Мазепи 3-А,started_drive,115711
+v1,unload,started_drive,117839
+v1,вул. Михайла Омеляновича-Павленка 18/20,started_drive,119738
+v1,вул. Князів Острозьких 17/2,started_drive,119930
+v1,вул. Князів Острозьких 15,started_drive,120117
+v1,пров. Іпсилантієвський 3,started_drive,120315
+v1,вул. Івана Мазепи 12,started_drive,120502
+v1,вул. Івана Мазепи 7,started_drive,120689
+v1,пров. Микільський 1/25,started_drive,120885
+v1,вул. Івана Мазепи 18/29,started_drive,121068
+v1,вул. Лаврська 4,started_drive,121266
+v1,unload,started_drive,123357
+v1,depot,started_drive,172800
+v1,вул. Хрещатик 15,started_drive,173784
+v1,вул. Ольгинська 2/1,started_drive,173989
+v1,вул. Круглоуніверситетська 15,started_drive,174198
+v1,вул. Басейна 17,started_drive,174406
+v1,вул. Шота Руставелі 21,started_drive,174615
+v1,вул. Шота Руставелі 36,started_drive,174807
+v1,вул. Саксаганського 12-А,started_drive,174993
+v1,бульв. Лесі Українки 8,started_drive,175224
+v1,бульв. Лесі Українки 3,started_drive,175411
+v1,вул. Леоніда Первомайського 4,started_drive,175608
+v1,unload,started_drive,177667
+v1,бульв. Миколи Міхновського 7,started_drive,179368
+v1,вул. Андрія Верхогляда 10/10,started_drive,179620
+v1,вул. Андрія Верхогляда 2,started_drive,179823
+v1,вул. Німанська 5,started_drive,180016
+v1,вул. Михайла Бойчука 1-А,started_drive,180213
+v1,вул. Бастіонна 5-А,started_drive,180412
+v1,бульв. Марії Приймаченко 8-А,started_drive,180627
+v1,вул. Джона Маккейна 39,started_drive,180830
+v1,бульв. Лесі Українки 17,started_drive,181084
+v1,вул. Мала Шияновська 14/13,started_drive,181272
+v1,unload,started_drive,183294
+v1,узвіз Кловський 11,started_drive,185065
+v1,вул. Цитадельна 5/9,started_drive,185366
+v1,вул. Князів Острозьких 41/8,started_drive,185564
+v1,вул. Лейпцизька 2/37,started_drive,185758
+v1,вул. Михайла Омеляновича-Павленка 18/20,started_drive,185960
+v1,вул. Князів Острозьких 17/2,started_drive,186152
+v1,пров. Микільський 1/25,started_drive,186358
+v1,вул. Івана Мазепи 18/29,started_drive,186541
+v1,вул. Лаврська 4,started_drive,186739
+v1,вул. Івана Мазепи 7,started_drive,186956
+v1,пров. Виноградний 6,started_drive,187191
+v1,unload,started_drive,189312
+v1,бульв. Лесі Українки 20/22,started_drive,191160
+v1,бульв. Лесі Українки 9,started_drive,191349
+v1,бульв. Лесі Українки 14,started_drive,191547
+v1,пров. Івана Мар'яненка 14,started_drive,191768
+v1,вул. Мечнікова 18,started_drive,191963
+v1,узвіз Кловський 14/24,started_drive,192151
+v1,узвіз Кловський 10,started_drive,192345
+v1,вул. Пилипа Орлика 22/2,started_drive,192537
+v1,вул. Інститутська 24/7,started_drive,192746
+v1,вул. Липська 12/5,started_drive,192938
+v1,unload,started_drive,195066
+v1,пров. Євгена Гуцала 3,started_drive,196916
+v1,вул. Олександра Копиленка 3,started_drive,197101
+v1,вул. Панаса Мирного 5,started_drive,197290
+v1,вул. Михайла Грушевського 34/1,started_drive,197558
+v1,вул. Михайла Грушевського 28/2,started_drive,197757
+v1,вул. Шовковична 13/2,started_drive,197969
+v1,unload,started_drive,200098
+v1,depot,started_drive,259200
+v1,вул. Хрещатик 15,started_drive,260184
+v1,вул. Ольгинська 2/1,started_drive,260389
+v1,вул. Круглоуніверситетська 15,started_drive,260598
+v1,вул. Басейна 17,started_drive,260806
+v1,вул. Велика Васильківська 15/2,started_drive,261012
+v1,вул. Шота Руставелі 21,started_drive,261206
+v1,вул. Шота Руставелі 36,started_drive,261398
+v1,вул. Саксаганського 12-А,started_drive,261584
+v1,бульв. Лесі Українки 3,started_drive,261822
+v1,unload,started_drive,263886
+v1,бульв. Миколи Міхновського 7,started_drive,265587
+v1,вул. Андрія Верхогляда 10/10,started_drive,265839
+v1,вул. Андрія Верхогляда 2,started_drive,266042
+v1,вул. Німанська 5,started_drive,266235
+v1,вул. Михайла Бойчука 1-А,started_drive,266432
+v1,вул. Бастіонна 5-А,started_drive,266631
+v1,бульв. Марії Приймаченко 8-А,started_drive,266846
+v1,вул. Джона Маккейна 39,started_drive,267049
+v1,вул. Мала Шияновська 5,started_drive,267304
+v1,unload,started_drive,269321
+v1,узвіз Кловський 11,started_drive,271092
+v1,вул. Цитадельна 5/9,started_drive,271393
+v1,вул. Князів Острозьких 41/8,started_drive,271591
+v1,вул. Лейпцизька 2/37,started_drive,271785
+v1,вул. Різницька 8,started_drive,271984
+v1,узвіз Печерський 19,started_drive,272184
+v1,узвіз Кловський 9/2,started_drive,272374
+v1,вул. Мечнікова 18,started_drive,272566
+v1,пров. Івана Мар'яненка 14,started_drive,272761
+v1,пров. Костя Гордієнка 1-А,started_drive,272958
+v1,вул. Пилипа Орлика 22/2,started_drive,273144
+v1,unload,started_drive,275245
+v1,бульв. Лесі Українки 17,started_drive,277079
+v1,вул. Мала Шияновська 14/13,started_drive,277267
+v1,бульв. Лесі Українки 20/22,started_drive,277469
+v1,бульв. Лесі Українки 9,started_drive,277658
+v1,вул. Леоніда Первомайського 9-А,started_drive,277854
+v1,бульв. Лесі Українки 14,started_drive,278049
+v1,узвіз Кловський 10,started_drive,278289
+v1,вул. Князів Острозьких 15,started_drive,278505
+v1,пров. Іподромний 5,started_drive,278698
+v1,вул. Івана Мазепи 12,started_drive,278910
+v1,unload,started_drive,281026
+v1,пров. Євгена Гуцала 3,started_drive,282876
+v1,вул. Олександра Копиленка 3,started_drive,283061
+v1,вул. Лаврська 4,started_drive,283310
+v1,пров. Микільський 1/25,started_drive,283511
+v1,пров. Іпсилантієвський 3,started_drive,283703
+v1,вул. Івана Мазепи 7,started_drive,283894
+v1,вул. Михайла Грушевського 28/2,started_drive,284123
+v1,unload,started_drive,286262
+v1,вул. Івана Мазепи 3-А,started_drive,288210
+v1,вул. Інститутська 24/7,started_drive,288441
+v1,вул. Липська 12/5,started_drive,288633
+v1,вул. Шовковична 13/2,started_drive,288821
+v1,unload,started_drive,290950
+v1,depot,started_drive,345600
+v1,вул. Хрещатик 15,started_drive,346584
+v1,вул. Ольгинська 2/1,started_drive,346789
+v1,вул. Круглоуніверситетська 15,started_drive,346998
+v1,вул. Шовковична 13/2,started_drive,347211
+v1,вул. Інститутська 24/7,started_drive,347411
+v1,пров. Виноградний 6,started_drive,347600
+v1,вул. Михайла Грушевського 28/2,started_drive,347800
+v1,вул. Михайла Грушевського 34/1,started_drive,347999
+v1,unload,started_drive,350129
+v1,бульв. Миколи Міхновського 7,started_drive,351830
+v1,вул. Андрія Верхогляда 10/10,started_drive,352082
+v1,вул. Андрія Верхогляда 2,started_drive,352285
+v1,вул. Німанська 5,started_drive,352478
+v1,вул. Михайла Бойчука 1-А,started_drive,352675
+v1,вул. Бастіонна 5-А,started_drive,352874
+v1,бульв. Марії Приймаченко 8-А,started_drive,353089
+v1,вул. Джона Маккейна 39,started_drive,353292
+v1,бульв. Лесі Українки 17,started_drive,353546
+v1,бульв. Лесі Українки 20/22,started_drive,353749
+v1,unload,started_drive,355777
+v1,узвіз Кловський 11,started_drive,357548
+v1,вул. Цитадельна 5/9,started_drive,357849
+v1,вул. Князів Острозьких 41/8,started_drive,358047
+v1,вул. Лейпцизька 2/37,started_drive,358241
+v1,вул. Михайла Омеляновича-Павленка 18/20,started_drive,358443
+v1,вул. Князів Острозьких 17/2,started_drive,358635
+v1,пров. Микільський 1/25,started_drive,358841
+v1,вул. Івана Мазепи 18/29,started_drive,359024
+v1,вул. Лаврська 4,started_drive,359222
+v1,узвіз Кловський 10,started_drive,359469
+v1,unload,started_drive,361563
+v1,вул. Мала Шияновська 14/13,started_drive,363405
+v1,пров. Євгена Гуцала 3,started_drive,363608
+v1,вул. Олександра Копиленка 3,started_drive,363793
+v1,бульв. Лесі Українки 9,started_drive,364019
+v1,бульв. Лесі Українки 14,started_drive,364217
+v1,вул. Леоніда Первомайського 4,started_drive,364412
+v1,бульв. Лесі Українки 3,started_drive,364609
+v1,бульв. Лесі Українки 8,started_drive,364796
+v1,пров. Івана Мар'яненка 14,started_drive,365011
+v1,вул. Мечнікова 18,started_drive,365206
+v1,вул. Шота Руставелі 21,started_drive,365472
+v1,unload,started_drive,367549
+v1,вул. Шота Руставелі 36,started_drive,369435
+v1,вул. Пилипа Орлика 22/2,started_drive,369713
+v1,узвіз Кловський 14/24,started_drive,369915
+v1,вул. Івана Мазепи 3-А,started_drive,370159
+v1,unload,started_drive,372287
+v1,depot,started_drive,432000
+v1,вул. Хрещатик 15,started_drive,432984
+v1,вул. Ольгинська 2/1,started_drive,433189
+v1,вул. Круглоуніверситетська 15,started_drive,433398
+v1,вул. Басейна 17,started_drive,433606
+v1,вул. Велика Васильківська 15/2,started_drive,433812
+v1,вул. Шота Руставелі 21,started_drive,434006
+v1,вул. Шота Руставелі 36,started_drive,434198
+v1,вул. Саксаганського 12-А,started_drive,434384
+v1,unload,started_drive,436445
+v1,бульв. Миколи Міхновського 7,started_drive,438146
+v1,вул. Андрія Верхогляда 10/10,started_drive,438398
+v1,вул. Андрія Верхогляда 2,started_drive,438601
+v1,вул. Німанська 5,started_drive,438794
+v1,вул. Михайла Бойчука 1-А,started_drive,438991
+v1,вул. Бастіонна 5-А,started_drive,439190
+v1,бульв. Марії Приймаченко 8-А,started_drive,439405
+v1,вул. Джона Маккейна 39,started_drive,439608
+v1,вул. Мала Шияновська 5,started_drive,439863
+v1,unload,started_drive,441880
+v1,узвіз Кловський 11,started_drive,443651
+v1,вул. Цитадельна 5/9,started_drive,443952
+v1,вул. Князів Острозьких 41/8,started_drive,444150
+v1,вул. Лейпцизька 2/37,started_drive,444344
+v1,вул. Різницька 8,started_drive,444543
+v1,вул. Панаса Мирного 5,started_drive,444744
+v1,вул. Олександра Копиленка 3,started_drive,444933
+v1,пров. Євгена Гуцала 3,started_drive,445118
+v1,вул. Мала Шияновська 14/13,started_drive,445321
+v1,вул. Леоніда Первомайського 4,started_drive,445550
+v1,unload,started_drive,447609
+v1,бульв. Лесі Українки 17,started_drive,449443
+v1,бульв. Лесі Українки 20/22,started_drive,449646
+v1,бульв. Лесі Українки 9,started_drive,449835
+v1,вул. Леоніда Первомайського 9-А,started_drive,450031
+v1,бульв. Лесі Українки 14,started_drive,450226
+v1,бульв. Лесі Українки 3,started_drive,450428
+v1,бульв. Лесі Українки 8,started_drive,450615
+v1,пров. Івана Мар'яненка 14,started_drive,450830
+v1,вул. Мечнікова 18,started_drive,451025
+v1,unload,started_drive,453104
+v1,узвіз Кловський 9/2,started_drive,455001
+v1,узвіз Кловський 10,started_drive,455198
+v1,пров. Костя Гордієнка 1-А,started_drive,455388
+v1,вул. Пилипа Орлика 22/2,started_drive,455574
+v1,вул. Інститутська 24/7,started_drive,455783
+v1,вул. Липська 12/5,started_drive,455975
+v1,вул. Шовковична 13/2,started_drive,456163
+v1,вул. Михайла Грушевського 28/2,started_drive,456375
+v1,вул. Михайла Грушевського 34/1,started_drive,456574
+v1,вул. Івана Мазепи 7,started_drive,456785
+v1,unload,started_drive,458908
+v1,вул. Михайла Омеляновича-Павленка 18/20,started_drive,460807
+v1,вул. Князів Острозьких 17/2,started_drive,460999
+v1,вул. Князів Острозьких 15,started_drive,461186
+v1,пров. Іпсилантієвський 3,started_drive,461384
+v1,вул. Івана Мазепи 12,started_drive,461571
+v1,пров. Микільський 1/25,started_drive,461761
+v1,вул. Лаврська 4,started_drive,461962
+v1,unload,started_drive,464053
+v1,depot,started_drive,518400
+v1,вул. Хрещатик 15,started_drive,519384
+v1,вул. Заньковецької 8,started_drive,519574
+v1,вул. Лютеранська 7/10,started_drive,519761
+v1,вул. Хрещатик 21,started_drive,519950
+v1,вул. Ольгинська 2/1,started_drive,520159
+v1,вул. Інститутська 13-А,started_drive,520365
+v1,вул. Інститутська 15/5,started_drive,520557
+v1,вул. Шовковична 11/1,started_drive,520752
+v1,вул. Шовковична 13/2,started_drive,520934
+v1,вул. Пилипа Орлика 6,started_drive,521127
+v1,unload,started_drive,523244
+v1,бульв. Миколи Міхновського 7,started_drive,524945
+v1,вул. Джона Маккейна 13/2,started_drive,525146
+v1,вул. Саперне Поле 28,started_drive,525347
+v1,вул. Василя Тютюнника 47,started_drive,525550
+v1,вул. Предславинська 51,started_drive,525747
+v1,вул. Павла Загребельного 28,started_drive,525978
+v1,вул. Іоанна Павла ІІ 19,started_drive,526166
+v1,вул. Дмитра Дорошенка 55,started_drive,526352
+v1,вул. Джона Маккейна 39,started_drive,526550
+v1,бульв. Марії Приймаченко 7,started_drive,526746
+v1,бульв. Марії Приймаченко 8-А,started_drive,526934
+v1,вул. Німанська 5,started_drive,527138
+v1,вул. Німанська 4,started_drive,527322
+v1,пров. Бастіонний 5,started_drive,527552
+v1,unload,started_drive,529489
+v1,вул. Андрія Верхогляда 10/10,started_drive,531190
+v1,вул. Професора Підвисоцького 6-А,started_drive,531390
+v1,вул. Андрія Верхогляда 2,started_drive,531578
+v1,вул. Михайла Бойчука 1-А,started_drive,531784
+v1,вул. Бастіонна 5-А,started_drive,531983
+v1,узвіз Кловський 11,started_drive,532209
+v1,вул. Старонаводницька 6-А,started_drive,532490
+v1,вул. Старонаводницька 4,started_drive,532686
+v1,пров. Євгена Гуцала 3,started_drive,532896
+v1,unload,started_drive,534926
+v1,вул. Євгена Коновальця 33,started_drive,536745
+v1,бульв. Лесі Українки 17,started_drive,536952
+v1,вул. Мала Шияновська 14/13,started_drive,537140
+v1,вул. Арсенальна 17,started_drive,537331
+v1,бульв. Лесі Українки 20/22,started_drive,537524
+v1,бульв. Лесі Українки 9,started_drive,537713
+v1,бульв. Лесі Українки 16,started_drive,537904
+v1,бульв. Лесі Українки 14,started_drive,538091
+v1,вул. Леоніда Первомайського 4,started_drive,538286
+v1,бульв. Лесі Українки 10-А,started_drive,538486
+v1,unload,started_drive,540541
+v1,вул. Олександра Копиленка 3,started_drive,542395
+v1,пров. Євгена Гуцала 5,started_drive,542583
+v1,вул. Панаса Мирного 5,started_drive,542776
+v1,вул. Рибальська 3,started_drive,542963
+v1,вул. Панаса Мирного 2/44,started_drive,543148
+v1,вул. Князів Острозьких 41/8,started_drive,543334
+v1,вул. Лейпцизька 2/37,started_drive,543528
+v1,вул. Різницька 11-Б,started_drive,543727
+v1,вул. Різницька 8,started_drive,543913
+v1,узвіз Кловський 24,started_drive,544097
+v1,вул. Гусовського 2,started_drive,544289
+v1,unload,started_drive,546351
+v1,вул. Цитадельна 5/9,started_drive,548217
+v1,вул. Михайла Омеляновича-Павленка 18/20,started_drive,548436
+v1,пров. Іподромний 5,started_drive,548621
+v1,вул. Князів Острозьких 17/2,started_drive,548809
+v1,вул. Князів Острозьких 15,started_drive,548996
+v1,пров. Іпсилантієвський 3,started_drive,549194
+v1,вул. Івана Мазепи 12,started_drive,549381
+v1,вул. Івана Мазепи 7,started_drive,549568
+v1,вул. Івана Мазепи 4/6,started_drive,549757
+v1,вул. Івана Мазепи 11-А,started_drive,549957
+v1,пров. Микільський 1/25,started_drive,550148
+v1,unload,started_drive,552256
+v1,вул. Гусовського 8/10,started_drive,554125
+v1,узвіз Печерський 18,started_drive,554323
+v1,узвіз Печерський 19,started_drive,554507
+v1,узвіз Печерський 17,started_drive,554694
+v1,узвіз Кловський 14/24,started_drive,554885
+v1,вул. Мечнікова 18,started_drive,555073
+v1,пров. Івана Мар'яненка 14,started_drive,555268
+v1,пров. Костя Гордієнка 10,started_drive,555454
+v1,вул. Академіка Богомольця 8-А,started_drive,555638
+v1,вул. Академіка Богомольця 6,started_drive,555825
+v1,пров. Костя Гордієнка 3,started_drive,556021
+v1,пров. Костя Гордієнка 1-А,started_drive,556207
+v1,unload,started_drive,558302
+v1,вул. Велика Васильківська 45,started_drive,560179
+v1,вул. Саксаганського 12-А,started_drive,560365
+v1,вул. Шота Руставелі 36,started_drive,560551
+v1,вул. Шота Руставелі 21,started_drive,560743
+v1,вул. Басейна 17,started_drive,560952
+v1,бульв. Лесі Українки 2,started_drive,561149
+v1,бульв. Лесі Українки 8,started_drive,561345
+v1,бульв. Лесі Українки 3,started_drive,561532
+v1,пров. Івана Мар'яненка 13,started_drive,561762
+v1,узвіз Кловський 10,started_drive,561947
+v1,вул. Пилипа Орлика 22/2,started_drive,562139
+v1,узвіз Кловський 6,started_drive,562332
+v1,узвіз Кловський 3,started_drive,562522
+v1,unload,started_drive,564641
+v1,узвіз Кловський 17,started_drive,566537
+v1,узвіз Кловський 20,started_drive,566735
+v1,вул. Лаврська 4,started_drive,566950
+v1,вул. Івана Мазепи 18/29,started_drive,567148
+v1,вул. Івана Мазепи 3-А,started_drive,567354
+v1,вул. Михайла Грушевського 34/1,started_drive,567559
+v1,вул. Михайла Грушевського 28/2,started_drive,567758
+v1,unload,started_drive,569897
+v1,вул. Шовковична 30-А,started_drive,571832
+v1,вул. Круглоуніверситетська 15,started_drive,572028
+v1,вул. Інститутська 24/7,started_drive,572260
+v1,пров. Виноградний 6,started_drive,572449
+v1,unload,started_drive,574570
+v1,depot,started_drive,576910
